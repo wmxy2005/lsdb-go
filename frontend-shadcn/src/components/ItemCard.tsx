@@ -1,5 +1,6 @@
 import type { ItemInfo } from '@/api/types';
 import { faviItem } from '@/api/items';
+import { getBaseLabel, getDisplayTags, getTagName } from '@/components/item-display-utils';
 import { ItemThumbnail } from '@/components/ItemThumbnail';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -14,14 +15,6 @@ import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-
-function getBaseLabel(base?: string) {
-  return CONFIG.resBaseList.find((b) => b.name === base)?.label ?? base ?? '';
-}
-
-function getTagName(tag: NonNullable<ItemInfo['tagList']>[number]) {
-  return tag.value ?? tag.name ?? '';
-}
 
 function ItemCardComponent({
   item,
@@ -42,7 +35,7 @@ function ItemCardComponent({
     ? resolveUrl(item.base ?? '', item.category ?? '', item.subcategory ?? '', item.name ?? '', item.roll)
     : undefined;
 
-  const tags = (item.tagList ?? []).filter((t) => !['base', 'tag2', 'tag3'].includes(t.type ?? ''));
+  const tags = getDisplayTags(item);
   const visibleTags = tags.slice(0, 3);
   const baseLabel = getBaseLabel(item.base);
   const avatarUrl = item.avatarSrc ? `${CONFIG.apiUrl}${item.avatarSrc}` : undefined;

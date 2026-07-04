@@ -5,7 +5,7 @@ import { CONFIG } from "@/constants/config"
 import { useAuth } from "@/hooks/use-auth"
 import { useTheme } from "@/providers/ThemeProvider"
 import { cn } from "@/lib/utils"
-import { loadItemsSortPreference, seedItemsPageData } from "@/lib/items-page-cache"
+import { loadItemsPageSizePreference, loadItemsSortPreference, seedItemsPageData } from "@/lib/items-page-cache"
 import { useQuery } from "@tanstack/react-query"
 import { Archive, ArrowRight, FileText, Gauge, Loader2, LogOut, Moon, Search, Sun, Wrench } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -64,12 +64,14 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
   const [selectedIndex, setSelectedIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const itemSearchSort = loadItemsSortPreference()
+  const itemSearchPageSize = loadItemsPageSizePreference()
 
   const buildItemsKeywordSearch = useCallback((keyword: string) => {
     const params = new URLSearchParams({ keyword })
     if (itemSearchSort) params.set("sort", itemSearchSort)
+    if (itemSearchPageSize !== 20) params.set("pageSize", String(itemSearchPageSize))
     return `?${params.toString()}`
-  }, [itemSearchSort])
+  }, [itemSearchPageSize, itemSearchSort])
 
   const items: CommandItem[] = useMemo(() => [
     {
@@ -130,7 +132,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
   }, [search])
 
   const { data: searchData, isFetching: isSearchFetching } = useQuery({
-    queryKey: ["command-search", debouncedSearch, itemSearchSort],
+    queryKey: ["command-search", debouncedSearch, itemSearchSort, itemSearchPageSize],
     enabled: open && debouncedSearch.trim().length > 0,
     staleTime: 30_000,
     queryFn: async () => {
@@ -138,7 +140,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
         keyword: debouncedSearch.trim(),
         sort: itemSearchSort ?? undefined,
         page: "1",
-        pageSize: "20",
+        pageSize: String(itemSearchPageSize),
       })
       return res
     },

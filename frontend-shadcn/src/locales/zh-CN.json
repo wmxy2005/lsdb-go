@@ -169,6 +169,11 @@
       "createdAt": "创建时间",
       "date": "日期"
     },
+    "view": {
+      "mode": "视图模式",
+      "card": "卡片视图",
+      "list": "列表视图"
+    },
     "resultCount": "找到档案：{{count}} 条",
     "queryTime": "查询耗时 {{ms}} ms",
     "relatedRoles": "相关角色：",
@@ -182,7 +187,9 @@
       "first": "首页",
       "last": "末页",
       "gotoPage": "第 {{page}} 页",
-      "pageInfo": "第 {{page}} 页 / 共 {{totalPages}} 页"
+      "pageInfo": "第 {{page}} 页 / 共 {{totalPages}} 页",
+      "pageSize": "每页",
+      "pageSizeOption": "{{size}} 条/页"
     }
   },
   "itemDetail": {

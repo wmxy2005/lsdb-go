@@ -7,8 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"sync"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -19,7 +19,6 @@ var (
 	ErrInvalidPath         = errors.New("path must be an existing directory")
 	ErrUnsafePath          = errors.New("path must be relative to file root")
 	ErrMissingBase         = errors.New("base is required")
-	ErrMissingCategory     = errors.New("category is required")
 	ErrMissingItem         = errors.New("item is required")
 	ErrUnsafeValue         = errors.New("command arguments contain unsafe path characters")
 	ErrMissingProcessID    = errors.New("processId is required")
@@ -213,7 +212,7 @@ func sanitizeSyncArgs(args SyncArgs) (SyncArgs, error) {
 	if err != nil {
 		return SyncArgs{}, err
 	}
-	category, err := sanitizeSyncValue(args.Category, ErrMissingCategory)
+	category, err := sanitizeOptionalSyncValue(args.Category)
 	if err != nil {
 		return SyncArgs{}, err
 	}
@@ -230,12 +229,24 @@ func sanitizeSyncArgs(args SyncArgs) (SyncArgs, error) {
 
 func buildSyncPowerShellArgs(args SyncArgs) []string {
 	scriptPath := `D:\src\lsdb-from\download_media_item.ps1`
-	command := fmt.Sprintf(
-		"& '%s' -CondaEnv base --base '%s' --category '%s' --item '%s'",
-		scriptPath,
+	downloadArgs := fmt.Sprintf(
+		"--base '%s'",
 		escapePowerShellSingleQuoted(args.Base),
-		escapePowerShellSingleQuoted(args.Category),
+	)
+	if strings.TrimSpace(args.Category) != "" {
+		downloadArgs += fmt.Sprintf(
+			" --category '%s'",
+			escapePowerShellSingleQuoted(args.Category),
+		)
+	}
+	downloadArgs += fmt.Sprintf(
+		" --item '%s'",
 		escapePowerShellSingleQuoted(args.Item),
+	)
+	command := fmt.Sprintf(
+		"& '%s' -CondaEnv base %s",
+		scriptPath,
+		downloadArgs,
 	)
 	return []string{"-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command}
 }
@@ -244,6 +255,17 @@ func sanitizeSyncValue(value string, missingErr error) (string, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return "", missingErr
+	}
+	if strings.Contains(value, "..") || strings.ContainsAny(value, `/\`) {
+		return "", ErrUnsafeValue
+	}
+	return value, nil
+}
+
+func sanitizeOptionalSyncValue(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", nil
 	}
 	if strings.Contains(value, "..") || strings.ContainsAny(value, `/\`) {
 		return "", ErrUnsafeValue

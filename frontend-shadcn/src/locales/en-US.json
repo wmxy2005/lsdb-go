@@ -169,6 +169,11 @@
       "createdAt": "Created at",
       "date": "Date"
     },
+    "view": {
+      "mode": "View mode",
+      "card": "Card view",
+      "list": "List view"
+    },
     "resultCount": "Found {{count}} archives",
     "queryTime": "Query time {{ms}} ms",
     "relatedRoles": "Related roles:",
@@ -182,7 +187,9 @@
       "first": "First",
       "last": "Last",
       "gotoPage": "Page {{page}}",
-      "pageInfo": "Page {{page}} of {{totalPages}}"
+      "pageInfo": "Page {{page}} of {{totalPages}}",
+      "pageSize": "Page size",
+      "pageSizeOption": "{{size}} / page"
     }
   },
   "itemDetail": {

@@ -55,7 +55,6 @@ func mapError(err error) (status, code int, msg string) {
 		errors.Is(err, service.ErrUnsupportedPlatform),
 		errors.Is(err, service.ErrMissingPath),
 		errors.Is(err, service.ErrMissingBase),
-		errors.Is(err, service.ErrMissingCategory),
 		errors.Is(err, service.ErrMissingItem),
 		errors.Is(err, service.ErrMissingProcessID),
 		errors.Is(err, service.ErrInvalidPath),

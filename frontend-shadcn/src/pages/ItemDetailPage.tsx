@@ -59,6 +59,17 @@ function formatUpdatedAt(value?: string) {
   return date;
 }
 
+function getItemTagValue(item: ItemInfo, type: string) {
+  return (
+    item.tagList
+      ?.map((tag) => ({
+        type: tag.type,
+        value: (tag.value ?? tag.name ?? "").trim(),
+      }))
+      .find((tag) => tag.type === type && tag.value)?.value ?? ""
+  );
+}
+
 export default function ItemDetailPage() {
   const { t } = useTranslation();
   const { itemId } = useParams();
@@ -259,7 +270,11 @@ export default function ItemDetailPage() {
     else toast.error(res.message ?? t("toast.openFolderFailed"));
   };
 
-  const canSync = Boolean(item.base && item.category && item.name);
+  const syncBase = (item.base ?? "").trim() || getItemTagValue(item, "base");
+  const syncCategory =
+    (item.category ?? "").trim() || getItemTagValue(item, "category");
+  const syncName = (item.name ?? "").trim();
+  const canSync = Boolean(syncBase && syncName);
   const updatedAt = formatUpdatedAt(item.updated_at);
 
   const imgList1 = item.imgList1 ?? [];
@@ -584,9 +599,9 @@ export default function ItemDetailPage() {
         syncTarget={
           canSync
             ? {
-                base: item.base ?? "",
-                category: item.category ?? "",
-                item: item.name ?? "",
+                base: syncBase,
+                category: syncCategory,
+                item: syncName,
               }
             : undefined
         }

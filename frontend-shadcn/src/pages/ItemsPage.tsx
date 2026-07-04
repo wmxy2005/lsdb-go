@@ -2,6 +2,7 @@ import type { PageInfo, RoleListItem } from '@/api/types';
 import { EmptyState } from '@/components/common/EmptyState';
 import { ErrorState } from '@/components/common/ErrorState';
 import { ItemCard } from '@/components/ItemCard';
+import { ItemListRow } from '@/components/ItemListRow';
 import { ItemsPagination } from '@/components/ItemsPagination';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -20,10 +21,16 @@ import { usePageTitle } from '@/hooks/use-page-title-context';
 import { resBaseLabel, resTypeLabel } from '@/lib/i18n-labels';
 import {
   buildItemsSearch,
+  loadItemsPageSizePreference,
   loadItemsSortPreference,
+  loadItemsViewPreference,
+  normalizeItemsPageSizePreference,
   normalizeItemsSort,
   resolveItemsParamsWithPreferences,
+  saveItemsPageSizePreference,
   saveItemsSortPreference,
+  saveItemsViewPreference,
+  type ItemsViewMode,
   type ItemsUrlParams,
 } from '@/lib/items-page-cache';
 import { parseAsInteger, parseAsString, useQueryStates } from 'nuqs';
@@ -31,7 +38,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { SlidersHorizontal, Tag, Filter, Search, RotateCcw, Folder, FolderTree, X } from 'lucide-react';
+import { SlidersHorizontal, Tag, Filter, Search, RotateCcw, Folder, FolderTree, X, LayoutGrid, List } from 'lucide-react';
 import { toast } from 'sonner';
 
 const filterFieldFocus =
@@ -233,6 +240,40 @@ function ItemCardSkeleton() {
   );
 }
 
+function ItemListRowSkeleton() {
+  return (
+    <div className="rounded-xl border border-border bg-card/90 px-3 py-3 shadow-sm sm:px-4">
+      <div className="flex min-w-0 flex-col gap-2">
+        <div className="flex min-w-0 items-center gap-3">
+          <Skeleton className="h-9 w-9 shrink-0 rounded-full" />
+          <Skeleton className="h-4 w-10/12 rounded sm:w-6/12" />
+        </div>
+        <div className="flex flex-wrap items-center gap-2 md:hidden">
+          <Skeleton className="h-5 w-14 rounded-md" />
+          <Skeleton className="h-5 w-16 rounded-md" />
+          <Skeleton className="h-5 w-12 rounded-md" />
+        </div>
+        <div className="flex items-center justify-between gap-4 pt-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Skeleton className="h-3 w-20 shrink-0 rounded" />
+            <Skeleton className="h-3 w-1 shrink-0 rounded" />
+            <Skeleton className="h-3 max-w-[8rem] flex-1 rounded sm:max-w-[10rem] lg:max-w-[13rem]" />
+            <div className="hidden flex-wrap items-center gap-2 md:flex">
+              <Skeleton className="h-5 w-14 rounded-md" />
+              <Skeleton className="h-5 w-16 rounded-md" />
+              <Skeleton className="h-5 w-12 rounded-md" />
+              <Skeleton className="h-5 w-14 rounded-md" />
+              <Skeleton className="h-5 w-16 rounded-md" />
+              <Skeleton className="h-5 w-12 rounded-md" />
+            </div>
+          </div>
+          <Skeleton className="h-7 w-7 shrink-0 rounded-md" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ResultsSummarySkeleton() {
   return (
     <div className="flex flex-col gap-3 rounded-xl bg-zinc-50/50 dark:bg-zinc-900/20 px-5 py-3 text-xs border border-border/40 backdrop-blur-sm">
@@ -265,6 +306,12 @@ export default function ItemsPage() {
   const navigate = useNavigate();
   const [params] = useQueryStates(searchParsers, { history: 'push' });
   const [sortPreference, setSortPreference] = useState(() => loadItemsSortPreference());
+  const [pageSizePreference, setPageSizePreference] = useState(() => loadItemsPageSizePreference());
+  const [viewMode, setViewMode] = useState<ItemsViewMode>(() => loadItemsViewPreference());
+  const hasPageSizeParam = useMemo(
+    () => new URLSearchParams(location.search).has('pageSize'),
+    [location.search],
+  );
   const rawUrlParams: ItemsUrlParams = useMemo(
     () => ({
       keyword: params.keyword,
@@ -279,7 +326,9 @@ export default function ItemsPage() {
       favi: params.favi,
       sort: params.sort,
       page: params.page,
-      pageSize: params.pageSize,
+      pageSize: hasPageSizeParam
+        ? normalizeItemsPageSizePreference(params.pageSize)
+        : pageSizePreference,
     }),
     [
       params.keyword,
@@ -295,6 +344,8 @@ export default function ItemsPage() {
       params.sort,
       params.page,
       params.pageSize,
+      hasPageSizeParam,
+      pageSizePreference,
     ],
   );
   const urlParams = useMemo(
@@ -374,6 +425,19 @@ export default function ItemsPage() {
     saveItemsSortPreference(sort);
     setSortPreference(sort);
     applyFilter({ sort });
+  };
+
+  const handleViewModeChange = (mode: ItemsViewMode) => {
+    if (mode === viewMode) return;
+    setViewMode(mode);
+    saveItemsViewPreference(mode);
+  };
+
+  const handlePageSizeChange = (pageSize: number) => {
+    const normalized = normalizeItemsPageSizePreference(pageSize);
+    saveItemsPageSizePreference(normalized);
+    setPageSizePreference(normalized);
+    pushItemsSearch({ page: 1, pageSize: normalized });
   };
 
   const resetFilter = () => {
@@ -480,6 +544,38 @@ export default function ItemsPage() {
                 <Label htmlFor="favorites-toggle" className="cursor-pointer font-medium text-zinc-600 dark:text-zinc-300">
                   {t('items.filter.favoritesOnly')}
                 </Label>
+              </div>
+            </div>
+
+            {/* View Mode */}
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">{t('items.view.mode')}</span>
+              <div className="flex h-9 items-center gap-1 rounded-lg border border-border/60 bg-zinc-100/50 p-1 dark:bg-zinc-900/30">
+                {[
+                  { value: 'card' as const, icon: LayoutGrid, label: t('items.view.card') },
+                  { value: 'list' as const, icon: List, label: t('items.view.list') },
+                ].map(({ value, icon: Icon, label }) => {
+                  const isSelected = viewMode === value;
+                  return (
+                    <Button
+                      key={value}
+                      type="button"
+                      size="icon"
+                      variant={isSelected ? 'secondary' : 'ghost'}
+                      className={`h-7 w-7 cursor-pointer rounded-md transition-all duration-200 active:scale-95 ${
+                        isSelected
+                          ? 'bg-background text-primary shadow-sm ring-1 ring-primary/20 hover:bg-background'
+                          : 'text-muted-foreground hover:bg-background hover:text-foreground hover:shadow-sm'
+                      }`}
+                      title={label}
+                      aria-label={label}
+                      aria-pressed={isSelected}
+                      onClick={() => handleViewModeChange(value)}
+                    >
+                      <Icon className="size-3.5" />
+                    </Button>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -637,23 +733,44 @@ export default function ItemsPage() {
         </div>
       ) : null}
 
-      {/* Item Cards Grid */}
+      {/* Items Results */}
       {isLoading ? (
-        <motion.div
-          variants={containerVariants}
-          initial="hidden"
-          animate="show"
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
-        >
-          {Array.from({ length: urlParams.pageSize }).map((_, i) => (
-            <motion.div key={i} variants={itemVariants}>
-              <ItemCardSkeleton />
-            </motion.div>
-          ))}
-        </motion.div>
+        viewMode === 'list' ? (
+          <motion.div
+            variants={containerVariants}
+            initial="hidden"
+            animate="show"
+            className="flex flex-col gap-2"
+          >
+            {Array.from({ length: urlParams.pageSize }).map((_, i) => (
+              <motion.div key={i} variants={itemVariants}>
+                <ItemListRowSkeleton />
+              </motion.div>
+            ))}
+          </motion.div>
+        ) : (
+          <motion.div
+            variants={containerVariants}
+            initial="hidden"
+            animate="show"
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
+          >
+            {Array.from({ length: urlParams.pageSize }).map((_, i) => (
+              <motion.div key={i} variants={itemVariants}>
+                <ItemCardSkeleton />
+              </motion.div>
+            ))}
+          </motion.div>
+        )
       ) : !pageInfo?.list?.length ? (
         <div className="rounded-xl border border-border/40 bg-card/30 py-12 backdrop-blur-sm">
           <EmptyState title={t('items.empty.title')} description={t('items.empty.description')} />
+        </div>
+      ) : viewMode === 'list' ? (
+        <div className="flex flex-col gap-2">
+          {pageInfo.list.map((item, i) => (
+            <ItemListRow key={item.id} item={item} index={i} onFaviChange={handleFaviChange} />
+          ))}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
@@ -664,11 +781,13 @@ export default function ItemsPage() {
       )}
 
       {/* Pagination */}
-      {!isLoading && pageInfo && (pageInfo.pages ?? 0) > 1 && (
+      {!isLoading && pageInfo && (pageInfo.pages ?? 0) > 0 && (
         <ItemsPagination
           page={urlParams.page}
+          pageSize={urlParams.pageSize}
           totalPages={pageInfo.pages ?? 1}
           onPageChange={(page) => pushItemsSearch({ page })}
+          onPageSizeChange={handlePageSizeChange}
         />
       )}
     </div>

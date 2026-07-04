@@ -14,8 +14,8 @@ type commandCall struct {
 }
 
 type fakeCommandRunner struct {
-	calls []commandCall
-	err   error
+	calls  []commandCall
+	err    error
 	output string
 }
 
@@ -143,17 +143,26 @@ func TestCommandServiceRun(t *testing.T) {
 		assertNoCommandCalls(t, runner)
 	})
 
-	t.Run("sync missing category", func(t *testing.T) {
-		runner := &fakeCommandRunner{}
+	t.Run("sync optional category", func(t *testing.T) {
+		runner := &fakeCommandRunner{output: "sync ok"}
 		svc := NewCommandServiceWithRunner(t.TempDir(), "windows", runner)
-		_, err := svc.RunWithArgs("sync", "", SyncArgs{
+		output, err := svc.RunWithArgs("sync", "", SyncArgs{
 			Base: "base",
 			Item: "item-001",
 		})
-		if !errors.Is(err, ErrMissingCategory) {
-			t.Fatalf("err = %v", err)
+		if err != nil {
+			t.Fatal(err)
 		}
-		assertNoCommandCalls(t, runner)
+		if output != "sync ok" {
+			t.Fatalf("output = %q", output)
+		}
+		assertCommandCall(t, runner, "powershell", []string{
+			"-NoProfile",
+			"-ExecutionPolicy",
+			"Bypass",
+			"-Command",
+			"& 'D:\\src\\lsdb-from\\download_media_item.ps1' -CondaEnv base --base 'base' --item 'item-001'",
+		})
 	})
 
 	t.Run("sync missing item", func(t *testing.T) {

@@ -4,6 +4,13 @@ const PAGE_PREFIX = 'lsdb-items-page:';
 const SCROLL_PREFIX = 'lsdb-items-scroll:';
 const SEARCH_PREFIX = 'lsdb-items-search:';
 const SORT_PREF_KEY = 'lsdb-items-sort';
+const VIEW_PREF_KEY = 'lsdb-items-view';
+const PAGE_SIZE_PREF_KEY = 'lsdb-items-page-size';
+
+const DEFAULT_PAGE_SIZE = 20;
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
+
+export type ItemsViewMode = 'card' | 'list';
 
 export type ItemsUrlParams = {
   keyword: string | null;
@@ -29,6 +36,19 @@ export function normalizeItemsSort(sort: string | null | undefined): string | nu
   return sort === 'date' ? sort : null;
 }
 
+export function normalizeItemsViewPreference(view: string | null | undefined): ItemsViewMode {
+  return view === 'list' ? 'list' : 'card';
+}
+
+export function normalizeItemsPageSizePreference(
+  pageSize: number | string | null | undefined,
+): number {
+  const normalized = Number(pageSize);
+  return PAGE_SIZE_OPTIONS.includes(normalized as (typeof PAGE_SIZE_OPTIONS)[number])
+    ? normalized
+    : DEFAULT_PAGE_SIZE;
+}
+
 export function loadItemsSortPreference(): string | null {
   try {
     return normalizeItemsSort(localStorage.getItem(SORT_PREF_KEY));
@@ -47,6 +67,42 @@ export function saveItemsSortPreference(sort: string | null | undefined) {
   }
 }
 
+export function loadItemsViewPreference(): ItemsViewMode {
+  try {
+    return normalizeItemsViewPreference(localStorage.getItem(VIEW_PREF_KEY));
+  } catch {
+    return 'card';
+  }
+}
+
+export function saveItemsViewPreference(view: string | null | undefined) {
+  const normalized = normalizeItemsViewPreference(view);
+  try {
+    if (normalized === 'card') localStorage.removeItem(VIEW_PREF_KEY);
+    else localStorage.setItem(VIEW_PREF_KEY, normalized);
+  } catch {
+    // localStorage unavailable
+  }
+}
+
+export function loadItemsPageSizePreference(): number {
+  try {
+    return normalizeItemsPageSizePreference(localStorage.getItem(PAGE_SIZE_PREF_KEY));
+  } catch {
+    return DEFAULT_PAGE_SIZE;
+  }
+}
+
+export function saveItemsPageSizePreference(pageSize: number | string | null | undefined) {
+  const normalized = normalizeItemsPageSizePreference(pageSize);
+  try {
+    if (normalized === DEFAULT_PAGE_SIZE) localStorage.removeItem(PAGE_SIZE_PREF_KEY);
+    else localStorage.setItem(PAGE_SIZE_PREF_KEY, String(normalized));
+  } catch {
+    // localStorage unavailable
+  }
+}
+
 export function resolveItemsParamsWithPreferences(
   params: ItemsUrlParams,
   sortPreference = loadItemsSortPreference(),
@@ -54,6 +110,7 @@ export function resolveItemsParamsWithPreferences(
   return {
     ...params,
     sort: normalizeItemsSort(params.sort) ?? normalizeItemsSort(sortPreference),
+    pageSize: normalizeItemsPageSizePreference(params.pageSize),
   };
 }
 
