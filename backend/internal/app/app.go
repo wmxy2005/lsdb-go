@@ -51,6 +51,7 @@ func New() (*Server, error) {
 	roleSvc := service.NewRoleService(roleRepo, resourceSvc)
 	itemSvc := service.NewItemService(itemRepo, roleSvc, resourceSvc)
 	favoriteSvc := service.NewFavoriteService(favoriteRepo)
+	transferSvc := service.NewTransferService(cfg.TransferTmpDir)
 
 	authHandler := handler.NewAuthHandler(authSvc)
 	commandHandler := handler.NewCommandHandler(commandSvc)
@@ -59,6 +60,7 @@ func New() (*Server, error) {
 	roleHandler := handler.NewRoleHandler(roleSvc)
 	resourceHandler := handler.NewResourceHandler(resourceSvc)
 	speedTestHandler := handler.NewSpeedTestHandler()
+	transferHandler := handler.NewTransferHandler(transferSvc)
 
 	if mode := strings.TrimSpace(cfg.GinMode); mode != "" {
 		gin.SetMode(mode)
@@ -74,10 +76,21 @@ func New() (*Server, error) {
 		"/api/speedtest",
 		"/api/pc/stream",
 		"/api/cmd/sync/stream",
+		"/api/transfer",
 	})))
 	r.POST("/api/auth/register", authHandler.Register)
 	r.POST("/api/auth/login", authHandler.Login)
 	r.GET("/api/resource", resourceHandler.Get)
+	// Device-to-device transfer is usable WITHOUT logging in. All its routes
+	// are public via AuthOptional: a token (query string for EventSource / the
+	// download anchor, header for the rest) is honored when present so a
+	// signed-in user shows their name, but it is never required.
+	r.GET("/api/transfer/stream", middleware.AuthOptional(authSvc), transferHandler.Stream)
+	r.GET("/api/transfer/file/:id", middleware.AuthOptional(authSvc), transferHandler.Download)
+	r.POST("/api/transfer/text", middleware.AuthOptional(authSvc), transferHandler.SendText)
+	r.POST("/api/transfer/file", middleware.AuthOptional(authSvc), transferHandler.Upload)
+	r.POST("/api/transfer/rename", middleware.AuthOptional(authSvc), transferHandler.Rename)
+	r.DELETE("/api/transfer/file/:id", middleware.AuthOptional(authSvc), transferHandler.Delete)
 	if cfg.CmdSkipAuth {
 		r.POST("/api/cmd/:type", commandHandler.Run)
 		r.POST("/api/cmd/sync/start", commandHandler.StartSync)

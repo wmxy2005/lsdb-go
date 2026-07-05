@@ -13,6 +13,7 @@ type Config struct {
 	Addr               string
 	DBPath             string
 	FileRoot           string
+	TransferTmpDir     string
 	FrontendDist       string
 	GinMode            string
 	JWTSecret          []byte
@@ -31,6 +32,7 @@ func Load() Config {
 		Addr:               envDefault(env, "LSDB_ADDR", ":8080"),
 		DBPath:             envDefault(env, "LSDB_DB_PATH", defaultPath(filepath.Join("backend", "data", "test.db"), filepath.Join("data", "test.db"))),
 		FileRoot:           envDefault(env, "LSDB_FILE_ROOT", defaultPath(filepath.Join("backend", "data", "files"), filepath.Join("data", "files"))),
+		TransferTmpDir:     envDefault(env, "LSDB_TRANSFER_DIR", filepath.Join(os.TempDir(), "lsdb-transfer")),
 		FrontendDist:       envDefault(env, "LSDB_FRONTEND_DIST", ""),
 		GinMode:            envDefault(env, "LSDB_GIN_MODE", ""),
 		JWTSecret:          []byte(envDefault(env, "LSDB_JWT_SECRET", "dev-secret-change-me")),

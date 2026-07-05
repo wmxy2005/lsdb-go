@@ -4,6 +4,7 @@
     "roles": "Roles",
     "tools": "Tools",
     "speedTest": "Speed Test",
+    "transfer": "Transfer",
     "logout": "Log out",
     "logoutSystem": "Sign out",
     "login": "Log in",
@@ -21,7 +22,8 @@
     "roleManagement": "Role Management",
     "itemDetail": "Archive Detail",
     "toolbox": "Toolbox",
-    "speedTest": "Network Speed Test"
+    "speedTest": "Network Speed Test",
+    "transfer": "Device Transfer"
   },
   "sidebar": {
     "mainNav": "Main Navigation",
@@ -53,6 +55,7 @@
     "roleManagement": "Role Management",
     "toolbox": "Toolbox",
     "speedTest": "Network Speed Test",
+    "transfer": "Device Transfer",
     "toggleTheme": "Switch to {{mode}} mode",
     "theme": {
       "dark": "Dark",
@@ -496,5 +499,65 @@
     "edit": "Edit",
     "favorite": "Favorite",
     "unfavorite": "Unfavorite"
+  },
+  "transfer": {
+    "pageTitle": "Device Transfer",
+    "pageDescription": "Send text and files between devices that have this page open; content is relayed through the server.",
+    "peers": {
+      "section": "Devices",
+      "title": "Online Devices",
+      "online": "Online",
+      "selectHint": "Pick a device to send to.",
+      "thisDevice": "This device",
+      "rename": "Rename device",
+      "renamePlaceholder": "Device name",
+      "empty": "Open this page on another device and it will appear here automatically.",
+      "connecting": "Connecting to server…"
+    },
+    "send": {
+      "section": "Send",
+      "title": "Send Content",
+      "dialogTitle": "Send to {{name}}",
+      "targetLabel": "Sending to: {{name}}",
+      "selectTargetFirst": "Select a target device on the left first.",
+      "textTab": "Text",
+      "fileTab": "File",
+      "textPlaceholder": "Type or paste the text to send…",
+      "readClipboard": "Read clipboard",
+      "clipboardUnavailable": "Can't read the clipboard — paste manually (browsers block clipboard reads over HTTP).",
+      "pasteHint": "Paste manually into the box above (Ctrl/⌘ + V)",
+      "send": "Send",
+      "pickFile": "Choose file",
+      "dropHint": "Click to choose, or drop a file here",
+      "clearFile": "Remove file",
+      "uploading": "Uploading {{pct}}%",
+      "pickFiles": "Choose files",
+      "fileSummary": "{{count}} files · {{size}}",
+      "multiFileHint": "Select multiple files, or drag them here",
+      "uploadIndex": "{{current}} / {{total}}"
+    },
+    "inbox": {
+      "title": "Inbox",
+      "clear": "Clear",
+      "autoDownload": "Auto-download received files",
+      "empty": "Nothing received yet.",
+      "unknownDevice": "Unknown device",
+      "remove": "Remove",
+      "copy": "Copy",
+      "download": "Download",
+      "singleFileSummary": "1 file · {{size}}",
+      "fileSummary": "{{count}} files · {{size}}"
+    },
+    "toast": {
+      "textSent": "Text sent",
+      "fileSent": "File sent",
+      "sendFailed": "Send failed",
+      "copied": "Copied to clipboard",
+      "copyFailed": "Copy failed",
+      "deviceRenamed": "Device name updated",
+      "disconnected": "Disconnected",
+      "receivedText": "Text from {{name}}",
+      "receivedFile": "File from {{name}}: {{file}}"
+    }
   }
 }

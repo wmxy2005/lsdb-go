@@ -64,6 +64,15 @@ func mapError(err error) (status, code int, msg string) {
 		return http.StatusBadRequest, 400, err.Error()
 	case errors.Is(err, gorm.ErrDuplicatedKey), isDuplicateConstraint(err):
 		return http.StatusConflict, 409, "conflict"
+	case errors.Is(err, service.ErrTransferPeerNotFound),
+		errors.Is(err, service.ErrTransferNotFound):
+		return http.StatusNotFound, 404, err.Error()
+	case errors.Is(err, service.ErrTransferForbidden):
+		return http.StatusForbidden, 403, err.Error()
+	case errors.Is(err, service.ErrTransferSelfTarget),
+		errors.Is(err, service.ErrTransferMissingText),
+		errors.Is(err, service.ErrTransferMissingFile):
+		return http.StatusBadRequest, 400, err.Error()
 	default:
 		return http.StatusInternalServerError, 500, internalErrorMsg
 	}

@@ -68,6 +68,8 @@ export function SiteHeader() {
 
       { name: t("nav.speedTest"), href: "/speedTest" },
 
+      { name: t("nav.transfer"), href: "/transfer" },
+
     ],
 
     [t],
@@ -139,6 +141,10 @@ export function SiteHeader() {
     } else if (paths[0] === "speedTest") {
 
       crumbs.push({ name: t("breadcrumb.speedTest"), href: "/speedTest" })
+
+    } else if (paths[0] === "transfer") {
+
+      crumbs.push({ name: t("breadcrumb.transfer"), href: "/transfer" })
 
     }
 

@@ -39,6 +39,7 @@ export function MobileNavSheet({
             <NavLink to="/items" className={navLinkClass} onClick={close}>{t('nav.items')}</NavLink>
             <NavLink to="/tool" className={navLinkClass} onClick={close}>{t('nav.tools')}</NavLink>
             <NavLink to="/speedTest" className={navLinkClass} onClick={close}>{t('nav.speedTest')}</NavLink>
+            <NavLink to="/transfer" className={navLinkClass} onClick={close}>{t('nav.transfer')}</NavLink>
           </nav>
           {isAuthenticated && (
             <SearchBar variant="mobile" onSubmitted={close} />

@@ -7,7 +7,7 @@ import { useTheme } from "@/providers/ThemeProvider"
 import { cn } from "@/lib/utils"
 import { loadItemsPageSizePreference, loadItemsSortPreference, seedItemsPageData } from "@/lib/items-page-cache"
 import { useQuery } from "@tanstack/react-query"
-import { Archive, ArrowRight, FileText, Gauge, Loader2, LogOut, Moon, Search, Sun, Wrench } from "lucide-react"
+import { Archive, ArrowLeftRight, ArrowRight, FileText, Gauge, Loader2, LogOut, Moon, Search, Sun, Wrench } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router-dom"
@@ -97,6 +97,14 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
       icon: Gauge,
       action: () => navigate("/speedTest"),
       shortcut: "G S",
+    },
+    {
+      id: "transfer",
+      name: t("commandMenu.transfer"),
+      category: "navigation",
+      icon: ArrowLeftRight,
+      action: () => navigate("/transfer"),
+      shortcut: "G R",
     },
     {
       id: "theme",

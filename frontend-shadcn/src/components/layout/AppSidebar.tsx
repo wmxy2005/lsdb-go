@@ -26,7 +26,7 @@ import {
 
 import { useAuth } from "@/hooks/use-auth"
 
-import { Archive, ChevronUp, Gauge, KeyRound, LogOut, Wrench } from "lucide-react"
+import { Archive, ArrowLeftRight, ChevronUp, Gauge, KeyRound, LogOut, Wrench } from "lucide-react"
 
 import { Link, useLocation, useNavigate } from "react-router-dom"
 
@@ -65,6 +65,8 @@ const navigation = {
     { nameKey: "nav.tools", href: "/tool", icon: Wrench },
 
     { nameKey: "nav.speedTest", href: "/speedTest", icon: Gauge },
+
+    { nameKey: "nav.transfer", href: "/transfer", icon: ArrowLeftRight },
 
   ],
 

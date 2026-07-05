@@ -12,6 +12,7 @@ const ChangePasswordPage = lazy(() => import('@/pages/ChangePasswordPage'));
 const RolePage = lazy(() => import('@/pages/RolePage'));
 const SpeedTestPage = lazy(() => import('@/pages/SpeedTestPage'));
 const ToolPage = lazy(() => import('@/pages/ToolPage'));
+const TransferPage = lazy(() => import('@/pages/TransferPage'));
 
 export const router = createBrowserRouter([
   {
@@ -25,6 +26,7 @@ export const router = createBrowserRouter([
           { path: 'change-password', element: <ProtectedRoute><ChangePasswordPage /></ProtectedRoute> },
           { path: 'tool', element: <ToolPage /> },
           { path: 'speedTest', element: <SpeedTestPage /> },
+          { path: 'transfer', element: <TransferPage /> },
           { path: 'items', element: <ProtectedRoute><ItemsPage /></ProtectedRoute> },
           { path: 'items/role/:id', element: <ProtectedRoute><RolePage /></ProtectedRoute> },
           { path: 'items/:itemId', element: <ProtectedRoute><ItemDetailPage /></ProtectedRoute> },

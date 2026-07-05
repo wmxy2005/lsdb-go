@@ -77,6 +77,28 @@ func AuthHeaderOrQueryRequired(auth *service.AuthService) gin.HandlerFunc {
 	}
 }
 
+// AuthOptional parses a token if one is present (header or ?token=) and, when
+// valid, records the identity — but never rejects the request. Used by the
+// device-transfer routes, which are usable without logging in yet still show a
+// signed-in user's name when a token happens to be supplied.
+func AuthOptional(auth *service.AuthService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		token := c.Query("token")
+		header := c.GetHeader("Authorization")
+		if strings.HasPrefix(header, "Bearer ") {
+			token = strings.TrimPrefix(header, "Bearer ")
+		}
+		if token != "" {
+			if claims, err := auth.ParseToken(token); err == nil {
+				c.Set("userId", claims.UserID)
+				c.Set("username", claims.Name)
+				c.Set("claims", claims)
+			}
+		}
+		c.Next()
+	}
+}
+
 func CurrentClaims(c *gin.Context) *service.Claims {
 	v, _ := c.Get("claims")
 	claims, _ := v.(*service.Claims)

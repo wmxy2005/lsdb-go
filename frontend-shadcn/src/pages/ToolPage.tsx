@@ -9,7 +9,7 @@ import { usePageTitle } from '@/hooks/use-page-title-context';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Power, RotateCcw, Activity, Loader2 } from 'lucide-react';
+import { Power, RotateCcw, Activity, Loader2, Wrench } from 'lucide-react';
 
 type StreamSample = { time?: string; cpu?: number; uploadSpeed?: number; downloadSpeed?: number };
 
@@ -61,7 +61,11 @@ export default function ToolPage() {
 
   return (
     <div className="space-y-6 animate-fade-in-up">
-      <PageHeader title={t('tool.pageTitle')} description={t('tool.pageDescription')} />
+      <PageHeader
+        title={t('tool.pageTitle')}
+        description={t('tool.pageDescription')}
+        icon={<Wrench className="size-6 text-primary" />}
+      />
 
       <div className="grid gap-6 md:grid-cols-2">
         {/* Power Control Card */}
