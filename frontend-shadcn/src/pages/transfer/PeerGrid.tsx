@@ -79,21 +79,6 @@ export function PeerGrid({
         ) : (
           <>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              {serverIp && transferUrl && (
-                <button
-                  type="button"
-                  onClick={() => onQrOpenChange(true)}
-                  className={cn(tileBase, 'hidden cursor-pointer border-border/50 bg-background/40 hover:border-primary/40 hover:bg-accent/50 lg:flex lg:flex-row')}
-                  title={transferUrl}
-                >
-                  <QrCode value={transferUrl} title={transferUrl} className="size-24 rounded-md bg-white p-1 text-black lg:size-20" />
-                  <div className="min-w-0 max-w-full lg:text-left">
-                    <div className="text-[11px] font-medium uppercase text-muted-foreground">LAN IP</div>
-                    <div className="max-w-full truncate font-mono text-sm">{serverIp}</div>
-                  </div>
-                </button>
-              )}
-
               {/* This device */}
               <div className={cn(tileBase, 'border-sky-400/40 bg-sky-500/10')}>
                 <SelfIcon className="size-7 text-sky-600 dark:text-sky-300 lg:size-6" />

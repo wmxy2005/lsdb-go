@@ -4,12 +4,14 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Switch } from '@/components/ui/switch';
+import { transferDownloadUrl } from '@/api/transfer';
 import type { TransferInboxItem } from '@/hooks/use-transfer';
-import { Copy, Download, File as FileIcon, FileDown, Inbox as InboxIcon, MessageSquareText, Trash2, X } from 'lucide-react';
+import { openPhotoSwipeFromUrl } from '@/lib/photoswipe';
+import { Copy, Download, File as FileIcon, FileDown, Image as ImageIcon, Inbox as InboxIcon, MessageSquareText, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { copyToClipboard, formatBytes, triggerDownload } from './helpers';
+import { copyImageOfferToClipboard, copyToClipboard, formatBytes, isImageOffer, triggerDownload } from './helpers';
 
 const AUTO_DOWNLOAD_KEY = 'lsdb-transfer-auto-download';
 
@@ -34,6 +36,7 @@ export function Inbox({ items, onClear, onRemove }: InboxProps) {
   });
 
   const seenRef = useRef<Set<string>>(new Set());
+  const clipboardCopySeenRef = useRef<Set<string>>(new Set());
   const initedRef = useRef(false);
 
   // Auto-download only files that arrive after mount (never a backlog).
@@ -41,6 +44,18 @@ export function Inbox({ items, onClear, onRemove }: InboxProps) {
     for (const item of items) {
       if (item.kind !== 'file') continue;
       for (const file of itemFiles(item)) {
+        if (file.clipboardKind === 'image') {
+          if (clipboardCopySeenRef.current.has(file.transferId)) continue;
+          clipboardCopySeenRef.current.add(file.transferId);
+          if (initedRef.current) {
+            copyImageOfferToClipboard(file).then((ok) => {
+              if (ok) toast.success(t('transfer.toast.clipboardImageCopied'));
+              else toast.warning(t('transfer.toast.clipboardImageCopyAutoFailed'));
+            });
+          }
+          continue;
+        }
+
         if (seenRef.current.has(file.transferId)) continue;
         seenRef.current.add(file.transferId);
         if (initedRef.current && autoDownload) {
@@ -49,7 +64,7 @@ export function Inbox({ items, onClear, onRemove }: InboxProps) {
       }
     }
     initedRef.current = true;
-  }, [items, autoDownload]);
+  }, [items, autoDownload, t]);
 
   const toggleAutoDownload = (value: boolean) => {
     setAutoDownload(value);
@@ -65,6 +80,15 @@ export function Inbox({ items, onClear, onRemove }: InboxProps) {
     if (ok) toast.success(t('transfer.toast.copied'));
     else toast.error(t('transfer.toast.copyFailed'));
   };
+
+  const handleCopyImage = async (file: ReturnType<typeof itemFiles>[number]) => {
+    const ok = await copyImageOfferToClipboard(file);
+    if (ok) toast.success(t('transfer.toast.clipboardImageCopied'));
+    else toast.error(t('transfer.toast.clipboardImageCopyFailed'));
+  };
+
+  const handlePreview = (file: ReturnType<typeof itemFiles>[number]) =>
+    openPhotoSwipeFromUrl(transferDownloadUrl(file.transferId));
 
   const formatTime = (ms: number) => new Date(ms).toLocaleTimeString();
   const formatFileSummary = (count: number, size: number) =>
@@ -108,6 +132,7 @@ export function Inbox({ items, onClear, onRemove }: InboxProps) {
               {items.map((item) => {
                 const files = itemFiles(item);
                 const totalSize = files.reduce((sum, file) => sum + file.size, 0);
+                const isClipboardImage = files.length === 1 && files[0]?.clipboardKind === 'image';
 
                 return (
                   <div key={item.id} className="rounded-lg border border-border/50 bg-background/40 p-3">
@@ -147,34 +172,71 @@ export function Inbox({ items, onClear, onRemove }: InboxProps) {
                       files.length > 0 && (
                         <div className="space-y-2">
                           <div className="text-[11px] font-medium text-muted-foreground">
-                            {formatFileSummary(files.length, totalSize)}
+                            {isClipboardImage ? t('transfer.inbox.clipboardImage') : formatFileSummary(files.length, totalSize)}
                           </div>
                           <div className="space-y-2">
-                            {files.map((file) => (
-                              <div
-                                key={file.transferId}
-                                className="flex min-w-0 items-center gap-3 rounded-xl border border-border/40 bg-zinc-50/30 px-3 py-2 text-xs dark:bg-zinc-900/10"
-                              >
-                                <div className="shrink-0 rounded-lg border border-border/40 bg-background p-1.5">
-                                  <FileIcon className="size-4 text-violet-500" />
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                  <div className="truncate font-medium text-zinc-700 dark:text-zinc-300" title={file.name}>
-                                    {file.name}
-                                  </div>
-                                  <div className="text-[10px] text-muted-foreground">{formatBytes(file.size)}</div>
-                                </div>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => triggerDownload(file)}
-                                  className="h-8 shrink-0 gap-1.5 text-xs"
+                            {files.map((file) => {
+                              const fileIsImage = isImageOffer(file);
+                              return (
+                                <div
+                                  key={file.transferId}
+                                  className="grid min-w-0 gap-2 rounded-xl border border-border/40 bg-zinc-50/30 px-3 py-2 text-xs dark:bg-zinc-900/10 sm:flex sm:items-center sm:gap-3"
                                 >
-                                  <Download className="size-3.5" />
-                                  {t('transfer.inbox.download')}
-                                </Button>
-                              </div>
-                            ))}
+                                  <div className="flex min-w-0 items-center gap-3 sm:flex-1">
+                                    {fileIsImage ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => handlePreview(file)}
+                                        title={t('common.preview')}
+                                        aria-label={t('common.preview')}
+                                        className="flex size-12 shrink-0 cursor-zoom-in items-center justify-center overflow-hidden rounded-lg border border-border/40 bg-background transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                                      >
+                                        <img
+                                          src={transferDownloadUrl(file.transferId)}
+                                          alt={file.name}
+                                          className="h-full w-full object-cover"
+                                        />
+                                      </button>
+                                    ) : (
+                                      <div className="shrink-0 rounded-lg border border-border/40 bg-background p-1.5">
+                                        <FileIcon className="size-4 text-violet-500" />
+                                      </div>
+                                    )}
+                                    <div className="min-w-0 flex-1">
+                                      <div className="truncate font-medium text-zinc-700 dark:text-zinc-300" title={file.name}>
+                                        {file.name}
+                                      </div>
+                                      <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
+                                        {fileIsImage && <ImageIcon className="size-3 shrink-0" />}
+                                        <span>{formatBytes(file.size)}</span>
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <div className={fileIsImage ? 'grid min-w-0 grid-cols-2 gap-2 sm:flex sm:shrink-0' : 'flex min-w-0 sm:shrink-0'}>
+                                    {fileIsImage && (
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => handleCopyImage(file)}
+                                        className="h-8 w-full min-w-0 gap-1.5 text-xs sm:w-auto"
+                                      >
+                                        <Copy className="size-3.5 shrink-0" />
+                                        <span className="truncate">{t('transfer.inbox.copyImage')}</span>
+                                      </Button>
+                                    )}
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => triggerDownload(file)}
+                                      className="h-8 w-full min-w-0 gap-1.5 text-xs sm:w-auto"
+                                    >
+                                      <Download className="size-3.5 shrink-0" />
+                                      <span className="truncate">{t('transfer.inbox.download')}</span>
+                                    </Button>
+                                  </div>
+                                </div>
+                              );
+                            })}
                           </div>
                         </div>
                       )

@@ -1,7 +1,9 @@
 package service
 
 import (
+	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -74,5 +76,70 @@ closed:
 	}
 	if svc.peers[secondID] == nil {
 		t.Fatalf("second connection %q was not retained", secondID)
+	}
+}
+
+func TestTransferClipboardImageOfferIncludesKind(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	svc := NewTransferServiceWithDeps(t.TempDir(), func() time.Time { return now }, time.Minute)
+
+	fromID, _, _, cancelFrom := svc.Connect("sender", "Laptop", "desktop", 1, "alice")
+	defer cancelFrom()
+	toID, _, toCh, cancelTo := svc.Connect("receiver", "Phone", "mobile", 1, "alice")
+	defer cancelTo()
+
+	_, err := svc.SaveUpload(
+		fromID,
+		toID,
+		"clipboard.png",
+		"image/png",
+		1,
+		strings.NewReader("png"),
+		TransferUploadMeta{ClipboardKind: "image"},
+	)
+	if err != nil {
+		t.Fatalf("SaveUpload error = %v", err)
+	}
+
+	deadline := time.After(time.Second)
+	for {
+		select {
+		case event := <-toCh:
+			if event.Type != "file-offer" {
+				continue
+			}
+			if event.File == nil {
+				t.Fatal("file-offer missing file")
+			}
+			if event.File.ClipboardKind != "image" {
+				t.Fatalf("clipboard kind = %q, want image", event.File.ClipboardKind)
+			}
+			return
+		case <-deadline:
+			t.Fatal("timed out waiting for file-offer")
+		}
+	}
+}
+
+func TestTransferClipboardImageRejectsNonImageMime(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	svc := NewTransferServiceWithDeps(t.TempDir(), func() time.Time { return now }, time.Minute)
+
+	fromID, _, _, cancelFrom := svc.Connect("sender", "Laptop", "desktop", 1, "alice")
+	defer cancelFrom()
+	toID, _, _, cancelTo := svc.Connect("receiver", "Phone", "mobile", 1, "alice")
+	defer cancelTo()
+
+	_, err := svc.SaveUpload(
+		fromID,
+		toID,
+		"clipboard.txt",
+		"text/plain",
+		1,
+		strings.NewReader("not an image"),
+		TransferUploadMeta{ClipboardKind: "image"},
+	)
+	if !errors.Is(err, ErrTransferClipboardMime) {
+		t.Fatalf("SaveUpload error = %v, want %v", err, ErrTransferClipboardMime)
 	}
 }

@@ -20,6 +20,18 @@ export function canReadClipboard(): boolean {
   return typeof navigator !== 'undefined' && typeof navigator.clipboard?.readText === 'function';
 }
 
+export function canReadClipboardImage(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.clipboard?.read === 'function';
+}
+
+export function canWriteClipboardImage(): boolean {
+  return (
+    typeof navigator !== 'undefined' &&
+    typeof navigator.clipboard?.write === 'function' &&
+    typeof ClipboardItem !== 'undefined'
+  );
+}
+
 export async function readClipboard(): Promise<string | null> {
   try {
     if (navigator.clipboard?.readText) return await navigator.clipboard.readText();
@@ -27,6 +39,46 @@ export async function readClipboard(): Promise<string | null> {
     /* ignore */
   }
   return null;
+}
+
+export type ClipboardImageReadResult =
+  | { ok: true; file: File }
+  | { ok: false; reason: 'unsupported' | 'empty' | 'denied' };
+
+export async function readClipboardImage(): Promise<ClipboardImageReadResult> {
+  if (!canReadClipboardImage()) return { ok: false, reason: 'unsupported' };
+  try {
+    const items = await navigator.clipboard.read();
+    for (const item of items) {
+      const type = item.types.find((nextType) => nextType.startsWith('image/'));
+      if (!type) continue;
+      const blob = await item.getType(type);
+      const ext = imageExtension(type);
+      return {
+        ok: true,
+        file: new File([blob], `clipboard-${Date.now()}.${ext}`, { type }),
+      };
+    }
+    return { ok: false, reason: 'empty' };
+  } catch {
+    return { ok: false, reason: 'denied' };
+  }
+}
+
+function imageExtension(mime: string): string {
+  switch (mime.toLowerCase()) {
+    case 'image/jpeg':
+    case 'image/jpg':
+      return 'jpg';
+    case 'image/gif':
+      return 'gif';
+    case 'image/webp':
+      return 'webp';
+    case 'image/bmp':
+      return 'bmp';
+    default:
+      return 'png';
+  }
 }
 
 /**
@@ -66,6 +118,70 @@ export function triggerDownload(offer: TransferFileOffer): void {
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);
+}
+
+export async function fetchTransferBlob(offer: TransferFileOffer): Promise<Blob> {
+  const response = await fetch(transferDownloadUrl(offer.transferId), { credentials: 'include' });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.blob();
+}
+
+const IMAGE_EXTENSION = /\.(png|jpe?g|gif|webp|bmp|avif|ico|svg)$/i;
+
+/** True when a received file looks like a displayable image (by mime, else name). */
+export function isImageOffer(offer: TransferFileOffer): boolean {
+  if (offer.mime?.toLowerCase().startsWith('image/')) return true;
+  return IMAGE_EXTENSION.test(offer.name);
+}
+
+/**
+ * Copy an image file to the clipboard. The async Clipboard API only reliably
+ * accepts image/png across browsers, so JPEG/WebP/etc. are re-encoded to PNG via
+ * a canvas first. Returns false if the browser can't write images (e.g. insecure
+ * http:// LAN origin) or the decode/encode fails.
+ */
+export async function copyImageOfferToClipboard(offer: TransferFileOffer): Promise<boolean> {
+  if (!canWriteClipboardImage()) return false;
+  try {
+    const downloaded = await fetchTransferBlob(offer);
+    const png = await blobToPngBlob(downloaded, offer.mime);
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Re-encode any image blob to PNG, returning it unchanged when already PNG. */
+async function blobToPngBlob(blob: Blob, mimeHint?: string): Promise<Blob> {
+  if ((blob.type || mimeHint || '').toLowerCase() === 'image/png') return blob;
+  const url = URL.createObjectURL(blob);
+  try {
+    const image = await loadImageElement(url);
+    const width = image.naturalWidth || image.width;
+    const height = image.naturalHeight || image.height;
+    if (!width || !height) throw new Error('image has no intrinsic size');
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('canvas 2d context unavailable');
+    ctx.drawImage(image, 0, 0);
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((out) => (out ? resolve(out) : reject(new Error('canvas toBlob failed'))), 'image/png');
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function loadImageElement(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('image decode failed'));
+    image.src = src;
+  });
 }
 
 export function formatBytes(bytes: number): string {

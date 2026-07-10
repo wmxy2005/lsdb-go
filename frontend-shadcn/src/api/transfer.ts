@@ -18,12 +18,18 @@ export type TransferFileOffer = {
   batchId?: string;
   batchTotal?: number;
   batchIndex?: number;
+  clipboardKind?: 'image';
 };
 
 export type UploadBatchMeta = {
   batchId: string;
   batchTotal: number;
   batchIndex: number;
+};
+
+export type UploadFileOptions = {
+  batch?: UploadBatchMeta;
+  clipboardKind?: 'image';
 };
 
 // EventSource can't set an Authorization header, so the JWT rides in the query
@@ -63,14 +69,17 @@ export function uploadFile(
   to: string,
   file: File,
   onProgress?: (pct: number) => void,
-  batch?: UploadBatchMeta,
+  options?: UploadFileOptions,
 ): Promise<ApiResult<{ transferId: string }>> {
   return new Promise((resolve, reject) => {
     const params = new URLSearchParams({ from, to });
-    if (batch) {
-      params.set('batchId', batch.batchId);
-      params.set('batchTotal', String(batch.batchTotal));
-      params.set('batchIndex', String(batch.batchIndex));
+    if (options?.batch) {
+      params.set('batchId', options.batch.batchId);
+      params.set('batchTotal', String(options.batch.batchTotal));
+      params.set('batchIndex', String(options.batch.batchIndex));
+    }
+    if (options?.clipboardKind) {
+      params.set('clipboardKind', options.clipboardKind);
     }
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${CONFIG.apiUrl}/api/transfer/file?${params.toString()}`);

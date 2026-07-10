@@ -5,7 +5,7 @@ import {
   uploadFile,
   type TransferFileOffer,
   type TransferPeer,
-  type UploadBatchMeta,
+  type UploadFileOptions,
 } from '@/api/transfer';
 import { detectDeviceKind, detectDeviceName, type DeviceKind } from '@/pages/transfer/helpers';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -171,7 +171,11 @@ export function useTransfer() {
         if (!toastKey || !receivedFileToastRef.current.has(toastKey)) {
           if (toastKey) receivedFileToastRef.current.add(toastKey);
           const name = data.from?.name ?? tRef.current('transfer.inbox.unknownDevice');
-          toast.success(tRef.current('transfer.toast.receivedFile', { name, file: data.file.name }));
+          toast.success(
+            data.file.clipboardKind === 'image'
+              ? tRef.current('transfer.toast.receivedClipboardImage', { name })
+              : tRef.current('transfer.toast.receivedFile', { name, file: data.file.name }),
+          );
         }
       });
       es.onerror = () => {
@@ -242,18 +246,24 @@ export function useTransfer() {
   );
 
   const sendFileTo = useCallback(
-    async (file: File, batch?: UploadBatchMeta) => {
+    async (file: File, options?: UploadFileOptions) => {
       if (!selfIdRef.current || !target) return false;
       setUploadProgress(0);
       try {
-        const res = await uploadFile(selfIdRef.current, target, file, setUploadProgress, batch);
+        const res = await uploadFile(selfIdRef.current, target, file, setUploadProgress, options);
         if (res?.success) {
-          if (!batch) toast.success(t('transfer.toast.fileSent'));
+          if (!options?.batch) {
+            toast.success(
+              options?.clipboardKind === 'image'
+                ? t('transfer.toast.clipboardImageSent')
+                : t('transfer.toast.fileSent'),
+            );
+          }
           return true;
         }
-        if (!batch) toast.error(res?.message ?? t('transfer.toast.sendFailed'));
+        if (!options?.batch) toast.error(res?.message ?? t('transfer.toast.sendFailed'));
       } catch {
-        if (!batch) toast.error(t('transfer.toast.sendFailed'));
+        if (!options?.batch) toast.error(t('transfer.toast.sendFailed'));
       } finally {
         setUploadProgress(null);
       }

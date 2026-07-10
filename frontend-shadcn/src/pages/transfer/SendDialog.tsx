@@ -1,4 +1,4 @@
-import type { TransferPeer, UploadBatchMeta } from '@/api/transfer';
+import type { TransferPeer, UploadFileOptions } from '@/api/transfer';
 import { Button } from '@/components/ui/button';
 import {
   Sheet,
@@ -10,11 +10,11 @@ import {
 import { Progress } from '@/components/ui/progress';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import { ClipboardPaste, File as FileIcon, Loader2, Send, Trash2, Upload, X } from 'lucide-react';
+import { ClipboardPaste, File as FileIcon, ImagePlus, Loader2, Send, Trash2, Upload, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { canReadClipboard, deviceKindIcon, formatBytes, readClipboard } from './helpers';
+import { canReadClipboard, deviceKindIcon, formatBytes, readClipboard, readClipboardImage } from './helpers';
 
 type SendDialogProps = {
   open: boolean;
@@ -22,7 +22,7 @@ type SendDialogProps = {
   targetPeer: TransferPeer | null;
   initialFiles: File[];
   onSendText: (text: string) => Promise<boolean>;
-  onSendFile: (file: File, batch?: UploadBatchMeta) => Promise<boolean>;
+  onSendFile: (file: File, options?: UploadFileOptions) => Promise<boolean>;
   uploadProgress: number | null;
 };
 
@@ -45,9 +45,11 @@ export function SendDialog({
   uploadProgress,
 }: SendDialogProps) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<'text' | 'file'>('text');
+  const [mode, setMode] = useState<'text' | 'file' | 'image'>('text');
   const [text, setText] = useState('');
   const [files, setFiles] = useState<SelectedFile[]>([]);
+  const [clipboardImage, setClipboardImage] = useState<SelectedFile | null>(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState('');
   const [sending, setSending] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [currentUploadId, setCurrentUploadId] = useState<string | null>(null);
@@ -72,12 +74,18 @@ export function SendDialog({
       return { id: `${Date.now()}-${fileSeqRef.current}`, file: nextFile };
     });
 
+  const toSelectedFile = (file: File) => {
+    fileSeqRef.current += 1;
+    return { id: `${Date.now()}-${fileSeqRef.current}`, file };
+  };
+
   useEffect(() => {
     if (!open) return;
     setSending(false);
     setDragging(false);
     setCurrentUploadId(null);
     setCurrentUploadPosition(null);
+    setClipboardImage(null);
     if (initialFiles.length > 0) {
       setMode('file');
       setFiles(toSelectedFiles(initialFiles));
@@ -88,6 +96,16 @@ export function SendDialog({
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   }, [initialFiles, open]);
+
+  useEffect(() => {
+    if (!clipboardImage) {
+      setImagePreviewUrl('');
+      return;
+    }
+    const url = URL.createObjectURL(clipboardImage.file);
+    setImagePreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [clipboardImage]);
 
   const handlePaste = async () => {
     const clip = await readClipboard();
@@ -120,7 +138,7 @@ export function SendDialog({
       const batch = batchId
         ? { batchId, batchTotal: pending.length, batchIndex: index + 1 }
         : undefined;
-      const ok = await onSendFile(item.file, batch);
+      const ok = await onSendFile(item.file, batch ? { batch } : undefined);
       if (ok) {
         setFiles((current) => current.filter((currentItem) => currentItem.id !== item.id));
       } else {
@@ -142,6 +160,36 @@ export function SendDialog({
     }
   };
 
+  const handleReadClipboardImage = async () => {
+    if (sending) return;
+    const result = await readClipboardImage();
+    if (result.ok) {
+      setClipboardImage(toSelectedFile(result.file));
+      setMode('image');
+      return;
+    }
+    const messageKey =
+      result.reason === 'empty'
+        ? 'transfer.send.clipboardImageEmpty'
+        : result.reason === 'unsupported'
+          ? 'transfer.send.clipboardImageUnsupported'
+          : 'transfer.send.clipboardImageDenied';
+    toast.error(t(messageKey));
+  };
+
+  const handleSendClipboardImage = async () => {
+    if (!clipboardImage || disabled) return;
+    setSending(true);
+    setCurrentUploadId(clipboardImage.id);
+    const ok = await onSendFile(clipboardImage.file, { clipboardKind: 'image' });
+    setCurrentUploadId(null);
+    setSending(false);
+    if (ok) {
+      setClipboardImage(null);
+      onOpenChange(false);
+    }
+  };
+
   const onDrop = (event: React.DragEvent) => {
     event.preventDefault();
     setDragging(false);
@@ -149,7 +197,7 @@ export function SendDialog({
     if (dropped.length > 0) setFiles((current) => [...current, ...toSelectedFiles(dropped)]);
   };
 
-  const modeButton = (value: 'text' | 'file', label: string) => (
+  const modeButton = (value: 'text' | 'file' | 'image', label: string) => (
     <button
       type="button"
       onClick={() => setMode(value)}
@@ -203,6 +251,7 @@ export function SendDialog({
           <div className="flex min-w-0 gap-1 rounded-lg bg-muted/60 p-1">
             {modeButton('text', t('transfer.send.textTab'))}
             {modeButton('file', t('transfer.send.fileTab'))}
+            {modeButton('image', t('transfer.send.imageTab'))}
           </div>
 
           {mode === 'text' ? (
@@ -215,7 +264,7 @@ export function SendDialog({
                 className="min-h-[35svh] min-w-0 resize-none overflow-y-auto text-sm [field-sizing:fixed] sm:min-h-16"
               />
             </div>
-          ) : (
+          ) : mode === 'file' ? (
             <div
               className={cn(
                 'min-w-0 space-y-5 rounded-xl border border-dashed border-transparent p-1 transition-colors',
@@ -315,6 +364,68 @@ export function SendDialog({
                 </div>
               </div>
             </div>
+          ) : (
+            <div className="min-w-0 space-y-4">
+              {clipboardImage ? (
+                <div className="space-y-3">
+                  <div className="overflow-hidden rounded-xl border border-border/40 bg-zinc-50/30 dark:bg-zinc-900/10">
+                    <div className="flex min-h-[220px] items-center justify-center bg-muted/40 p-3">
+                      {imagePreviewUrl && (
+                        <img
+                          src={imagePreviewUrl}
+                          alt={clipboardImage.file.name}
+                          className="max-h-[45svh] max-w-full rounded-lg object-contain"
+                        />
+                      )}
+                    </div>
+                    <div className="flex min-w-0 items-center justify-between gap-3 border-t border-border/40 px-4 py-3 text-xs">
+                      <div className="min-w-0">
+                        <div className="truncate font-medium text-zinc-700 dark:text-zinc-300" title={clipboardImage.file.name}>
+                          {clipboardImage.file.name}
+                        </div>
+                        <div className="text-[10px] text-muted-foreground">{formatBytes(clipboardImage.file.size)}</div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={sending}
+                          onClick={handleReadClipboardImage}
+                          className="h-8 gap-1.5 text-xs"
+                        >
+                          <ImagePlus className="size-3.5" />
+                          {t('transfer.send.replaceClipboardImage')}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          disabled={sending}
+                          className="size-8 rounded-lg text-zinc-400 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                          onClick={() => setClipboardImage(null)}
+                          title={t('transfer.send.clearClipboardImage')}
+                          aria-label={t('transfer.send.clearClipboardImage')}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleReadClipboardImage}
+                  className="flex min-h-[35svh] w-full min-w-0 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border/60 px-4 py-8 text-center transition-colors hover:bg-accent/40 sm:min-h-[220px]"
+                  disabled={sending}
+                >
+                  <ImagePlus className="size-6 text-muted-foreground" />
+                  <span className="max-w-full truncate text-sm font-medium">{t('transfer.send.readClipboardImage')}</span>
+                  <span className="max-w-full truncate text-[11px] text-muted-foreground">{t('transfer.send.clipboardImageHint')}</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
 
@@ -343,7 +454,7 @@ export function SendDialog({
                 <span className="truncate">{t('transfer.send.send')}</span>
               </Button>
             </div>
-          ) : (
+          ) : mode === 'file' ? (
             <div className="min-w-0 space-y-3">
               {uploading && (
                 <div className="space-y-1.5">
@@ -358,6 +469,32 @@ export function SendDialog({
                 <Button
                   onClick={handleSendFile}
                   disabled={disabled || files.length === 0}
+                  className="h-9 w-full min-w-0 gap-2 rounded-lg text-xs font-semibold shadow-sm shadow-primary/10 transition-all duration-200 sm:w-auto"
+                >
+                  {sending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
+                  <span className="truncate">
+                    {uploading
+                      ? t('transfer.send.uploading', { pct: Math.round(uploadProgress ?? 0) })
+                      : t('transfer.send.send')}
+                  </span>
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="min-w-0 space-y-3">
+              {uploading && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-3 text-[10px] font-medium text-muted-foreground">
+                    <span>{clipboardImage?.file.name ?? t('transfer.send.imageTab')}</span>
+                    <span>{Math.round(uploadProgress ?? 0)}%</span>
+                  </div>
+                  <Progress value={uploadProgress ?? 0} className="h-2" />
+                </div>
+              )}
+              <div className="flex min-w-0 justify-end">
+                <Button
+                  onClick={handleSendClipboardImage}
+                  disabled={disabled || !clipboardImage}
                   className="h-9 w-full min-w-0 gap-2 rounded-lg text-xs font-semibold shadow-sm shadow-primary/10 transition-all duration-200 sm:w-auto"
                 >
                   {sending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}

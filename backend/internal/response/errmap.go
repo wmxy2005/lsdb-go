@@ -71,7 +71,9 @@ func mapError(err error) (status, code int, msg string) {
 		return http.StatusForbidden, 403, err.Error()
 	case errors.Is(err, service.ErrTransferSelfTarget),
 		errors.Is(err, service.ErrTransferMissingText),
-		errors.Is(err, service.ErrTransferMissingFile):
+		errors.Is(err, service.ErrTransferMissingFile),
+		errors.Is(err, service.ErrTransferClipboardKind),
+		errors.Is(err, service.ErrTransferClipboardMime):
 		return http.StatusBadRequest, 400, err.Error()
 	default:
 		return http.StatusInternalServerError, 500, internalErrorMsg

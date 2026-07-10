@@ -16,12 +16,14 @@ import (
 )
 
 var (
-	ErrTransferPeerNotFound = errors.New("target device not found")
-	ErrTransferSelfTarget   = errors.New("cannot send to the same device")
-	ErrTransferMissingText  = errors.New("text is required")
-	ErrTransferMissingFile  = errors.New("file is required")
-	ErrTransferNotFound     = errors.New("transfer not found")
-	ErrTransferForbidden    = errors.New("transfer not permitted")
+	ErrTransferPeerNotFound  = errors.New("target device not found")
+	ErrTransferSelfTarget    = errors.New("cannot send to the same device")
+	ErrTransferMissingText   = errors.New("text is required")
+	ErrTransferMissingFile   = errors.New("file is required")
+	ErrTransferNotFound      = errors.New("transfer not found")
+	ErrTransferForbidden     = errors.New("transfer not permitted")
+	ErrTransferClipboardKind = errors.New("unsupported clipboard kind")
+	ErrTransferClipboardMime = errors.New("clipboard image must be an image file")
 )
 
 // TransferEvent is the payload pushed to devices over the SSE stream. It is
@@ -50,13 +52,14 @@ type PeerView struct {
 
 // FileView describes a file that has been staged for a recipient to download.
 type FileView struct {
-	TransferID string `json:"transferId"`
-	Name       string `json:"name"`
-	Size       int64  `json:"size"`
-	Mime       string `json:"mime,omitempty"`
-	BatchID    string `json:"batchId,omitempty"`
-	BatchTotal int    `json:"batchTotal,omitempty"`
-	BatchIndex int    `json:"batchIndex,omitempty"`
+	TransferID    string `json:"transferId"`
+	Name          string `json:"name"`
+	Size          int64  `json:"size"`
+	Mime          string `json:"mime,omitempty"`
+	BatchID       string `json:"batchId,omitempty"`
+	BatchTotal    int    `json:"batchTotal,omitempty"`
+	BatchIndex    int    `json:"batchIndex,omitempty"`
+	ClipboardKind string `json:"clipboardKind,omitempty"`
 }
 
 // TransferBatchMeta groups separately uploaded files into one logical message.
@@ -66,18 +69,25 @@ type TransferBatchMeta struct {
 	Index int
 }
 
+// TransferUploadMeta carries optional metadata for a staged upload.
+type TransferUploadMeta struct {
+	Batch         TransferBatchMeta
+	ClipboardKind string
+}
+
 // TransferFile is an ephemeral file staged on disk for one recipient. Exported
 // so the handler package can stream it back out.
 type TransferFile struct {
-	ID           string
-	Name         string
-	Mime         string
-	Size         int64
-	Path         string
-	FromID       string
-	ToID         string
-	SenderUserID int64
-	createdAt    time.Time
+	ID            string
+	Name          string
+	Mime          string
+	Size          int64
+	Path          string
+	FromID        string
+	ToID          string
+	SenderUserID  int64
+	ClipboardKind string
+	createdAt     time.Time
 }
 
 type transferPeer struct {
@@ -261,13 +271,22 @@ func (s *TransferService) SendText(fromID, toID, text string, userID int64) erro
 // SaveUpload streams an uploaded file to the temp dir, records it, and notifies
 // the recipient with a file-offer event. The file is stored under an
 // unguessable id (never the client filename) so the storage path is safe.
-func (s *TransferService) SaveUpload(fromID, toID, filename, mime string, userID int64, src io.Reader, batch TransferBatchMeta) (*TransferFile, error) {
+func (s *TransferService) SaveUpload(fromID, toID, filename, mime string, userID int64, src io.Reader, meta TransferUploadMeta) (*TransferFile, error) {
 	filename = strings.TrimSpace(filename)
 	if filename == "" {
 		filename = "file"
 	}
 	if strings.TrimSpace(mime) == "" {
 		mime = "application/octet-stream"
+	}
+	clipboardKind := strings.TrimSpace(meta.ClipboardKind)
+	switch clipboardKind {
+	case "", "image":
+	default:
+		return nil, ErrTransferClipboardKind
+	}
+	if clipboardKind == "image" && !strings.HasPrefix(strings.ToLower(mime), "image/") {
+		return nil, ErrTransferClipboardMime
 	}
 
 	// Validate the pairing before touching the disk.
@@ -318,15 +337,16 @@ func (s *TransferService) SaveUpload(fromID, toID, filename, mime string, userID
 		return nil, ErrTransferPeerNotFound
 	}
 	rec := &TransferFile{
-		ID:           id,
-		Name:         filename,
-		Mime:         mime,
-		Size:         size,
-		Path:         path,
-		FromID:       fromID,
-		ToID:         toID,
-		SenderUserID: userID,
-		createdAt:    s.now(),
+		ID:            id,
+		Name:          filename,
+		Mime:          mime,
+		Size:          size,
+		Path:          path,
+		FromID:        fromID,
+		ToID:          toID,
+		SenderUserID:  userID,
+		ClipboardKind: clipboardKind,
+		createdAt:     s.now(),
 	}
 	s.files[id] = rec
 	s.publishLocked(to, TransferEvent{
@@ -334,13 +354,14 @@ func (s *TransferService) SaveUpload(fromID, toID, filename, mime string, userID
 		ID:   s.nextEventID(),
 		From: &fromView,
 		File: &FileView{
-			TransferID: id,
-			Name:       filename,
-			Size:       size,
-			Mime:       mime,
-			BatchID:    batch.ID,
-			BatchTotal: batch.Total,
-			BatchIndex: batch.Index,
+			TransferID:    id,
+			Name:          filename,
+			Size:          size,
+			Mime:          mime,
+			BatchID:       meta.Batch.ID,
+			BatchTotal:    meta.Batch.Total,
+			BatchIndex:    meta.Batch.Index,
+			ClipboardKind: clipboardKind,
 		},
 		Time: s.nowString(),
 	})

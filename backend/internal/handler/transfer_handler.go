@@ -117,10 +117,13 @@ func (h *TransferHandler) Upload(c *gin.Context) {
 		fileHeader.Header.Get("Content-Type"),
 		middleware.CurrentUserID(c),
 		src,
-		service.TransferBatchMeta{
-			ID:    c.Query("batchId"),
-			Total: parsePositiveInt(c.Query("batchTotal")),
-			Index: parsePositiveInt(c.Query("batchIndex")),
+		service.TransferUploadMeta{
+			Batch: service.TransferBatchMeta{
+				ID:    c.Query("batchId"),
+				Total: parsePositiveInt(c.Query("batchTotal")),
+				Index: parsePositiveInt(c.Query("batchIndex")),
+			},
+			ClipboardKind: c.Query("clipboardKind"),
 		},
 	)
 	if err != nil {
