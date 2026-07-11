@@ -14,13 +14,14 @@ type PeerGridProps = {
   deviceId: string;
   deviceKind: DeviceKind;
   connected: boolean;
-  target: string | null;
+  activePeerDeviceId: string | null;
+  unreadByDevice: Record<string, number>;
   deviceName: string;
   serverIp?: string;
   qrOpen: boolean;
   onQrOpenChange: (open: boolean) => void;
-  onSelect: (id: string) => void;
-  onDropFiles: (id: string, files: File[]) => void;
+  onSelect: (deviceId: string) => void;
+  onDropFiles: (deviceId: string, files: File[]) => void;
 };
 
 export function PeerGrid({
@@ -28,7 +29,8 @@ export function PeerGrid({
   deviceId,
   deviceKind,
   connected,
-  target,
+  activePeerDeviceId,
+  unreadByDevice,
   deviceName,
   serverIp,
   qrOpen,
@@ -94,28 +96,29 @@ export function PeerGrid({
               {/* Other devices */}
               {others.map((peer) => {
                 const Icon = deviceKindIcon(peer.kind);
-                const isSelected = peer.id === target;
-                const isDragOver = dragId === peer.id;
+                const isSelected = peer.deviceId === activePeerDeviceId;
+                const isDragOver = dragId === peer.deviceId;
+                const unread = unreadByDevice[peer.deviceId] ?? 0;
                 const subtitle = [peer.username, `#${peer.deviceId.slice(-4)}`].filter(Boolean).join(' · ');
                 return (
                   <button
                     key={peer.id}
                     type="button"
-                    onClick={() => onSelect(peer.id)}
+                    onClick={() => onSelect(peer.deviceId)}
                     onDragOver={(event) => {
                       event.preventDefault();
-                      setDragId(peer.id);
+                      setDragId(peer.deviceId);
                     }}
-                    onDragLeave={() => setDragId((current) => (current === peer.id ? null : current))}
+                    onDragLeave={() => setDragId((current) => (current === peer.deviceId ? null : current))}
                     onDrop={(event) => {
                       event.preventDefault();
                       setDragId(null);
                       const dropped = Array.from(event.dataTransfer.files ?? []);
-                      if (dropped.length > 0) onDropFiles(peer.id, dropped);
+                      if (dropped.length > 0) onDropFiles(peer.deviceId, dropped);
                     }}
                     className={cn(
                       tileBase,
-                      'cursor-pointer',
+                      'relative cursor-pointer',
                       isDragOver
                         ? 'border-primary bg-primary/10 ring-2 ring-primary/40'
                         : isSelected
@@ -123,6 +126,11 @@ export function PeerGrid({
                           : 'border-border/50 bg-background/40 hover:border-primary/40 hover:bg-accent/50',
                     )}
                   >
+                    {unread > 0 && (
+                      <span className="absolute right-2 top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                        {unread}
+                      </span>
+                    )}
                     <Icon className={cn('size-7 lg:size-6', isSelected || isDragOver ? 'text-primary' : 'text-zinc-500 dark:text-zinc-400')} />
                     <span className="max-w-full truncate text-sm font-medium lg:text-xs">{peer.name}</span>
                     <span className="max-w-full truncate text-[10px] text-muted-foreground">{subtitle}</span>

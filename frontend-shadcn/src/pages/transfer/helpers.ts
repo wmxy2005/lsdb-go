@@ -127,11 +127,18 @@ export async function fetchTransferBlob(offer: TransferFileOffer): Promise<Blob>
 }
 
 const IMAGE_EXTENSION = /\.(png|jpe?g|gif|webp|bmp|avif|ico|svg)$/i;
+const VIDEO_EXTENSION = /\.(mp4|webm|mov|mkv|avi|m4v|ogv|3gp)$/i;
 
 /** True when a received file looks like a displayable image (by mime, else name). */
 export function isImageOffer(offer: TransferFileOffer): boolean {
   if (offer.mime?.toLowerCase().startsWith('image/')) return true;
   return IMAGE_EXTENSION.test(offer.name);
+}
+
+/** True when a received file looks like a playable video (by mime, else name). */
+export function isVideoOffer(offer: TransferFileOffer): boolean {
+  if (offer.mime?.toLowerCase().startsWith('video/')) return true;
+  return VIDEO_EXTENSION.test(offer.name);
 }
 
 /** True when a locally selected File looks like a displayable image. */

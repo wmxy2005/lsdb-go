@@ -124,6 +124,17 @@ func (r *ItemRepository) Update(id string, req model.ItemWrite) error {
 	return r.db.Table("items").Where("id = ?", id).Updates(fields).Error
 }
 
+// Delete removes the item row (the items_ad trigger keeps the FTS index in sync)
+// and any favorite rows referencing it.
+func (r *ItemRepository) Delete(id string) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("DELETE FROM itemfavi WHERE item_id = ?", id).Error; err != nil {
+			return err
+		}
+		return tx.Exec("DELETE FROM items WHERE id = ?", id).Error
+	})
+}
+
 // applyFilters applies scalar and text-group filters from q to tx.
 // baseDB is used to create sub-condition groups for OR mode.
 func applyFilters(baseDB *gorm.DB, tx *gorm.DB, q model.ItemQuery) *gorm.DB {

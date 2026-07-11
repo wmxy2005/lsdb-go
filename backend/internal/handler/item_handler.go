@@ -74,6 +74,18 @@ func (h *ItemHandler) Update(c *gin.Context) {
 	response.OK(c, data)
 }
 
+func (h *ItemHandler) Delete(c *gin.Context) {
+	if err := h.items.Delete(c.Param("id"), middleware.CurrentUserID(c)); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			response.FailErrNotFound(c, err, "item not found")
+			return
+		}
+		response.FailErr(c, err)
+		return
+	}
+	response.OK(c, "deleted")
+}
+
 func (h *ItemHandler) Favorites(c *gin.Context) {
 	c.Request.URL.RawQuery = mergeQuery(c.Request.URL.RawQuery, "favi=true")
 	h.List(c)

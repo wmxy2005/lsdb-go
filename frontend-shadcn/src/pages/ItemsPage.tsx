@@ -35,12 +35,19 @@ import {
   type ItemsUrlParams,
 } from '@/lib/items-page-cache';
 import { parseAsInteger, parseAsString, useQueryStates } from 'nuqs';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { SlidersHorizontal, Tag, Filter, Search, RotateCcw, Folder, FolderTree, X, LayoutGrid, List } from 'lucide-react';
+import { SlidersHorizontal, Tag, Filter, Search, RotateCcw, Folder, FolderTree, X, LayoutGrid, List, Plus } from 'lucide-react';
 import { toast } from 'sonner';
+
+// Lazy so the sheet's heavy media deps (PhotoSwipe/video) stay out of the
+// eagerly-loaded items list bundle; the chunk loads on first "New archive" click.
+const EditItemSheet = lazy(() =>
+  import('@/components/EditItemSheet').then((m) => ({ default: m.EditItemSheet })),
+);
 
 const filterFieldFocus =
   'focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-0';
@@ -360,6 +367,7 @@ export default function ItemsPage() {
   );
   const { resBaseList, resTypeList } = useResLists();
   const groupedResBases = useMemo(() => getGroupedResBases(resBaseList), [resBaseList]);
+  const [createOpen, setCreateOpen] = useState(false);
 
   // Date filters are controlled (custom locale-aware picker); seed from the URL
   // and resync whenever navigation changes them.
@@ -791,6 +799,29 @@ export default function ItemsPage() {
           onPageChange={(page) => pushItemsSearch({ page })}
           onPageSizeChange={handlePageSizeChange}
         />
+      )}
+
+      {/* Floating "New Archive" action — portaled to body so it isn't trapped by the
+          layout's `animate-fade-in-up` transform (which would break position: fixed).
+          Sits above the global back-to-top button. */}
+      {createPortal(
+        <Button
+          type="button"
+          size="icon"
+          onClick={() => setCreateOpen(true)}
+          className="fixed right-5 bottom-20 z-50 size-11 rounded-full shadow-lg shadow-primary/25 transition-all duration-200 hover:shadow-xl active:scale-95 md:right-8 md:bottom-24"
+          title={t('items.addNew')}
+          aria-label={t('items.addNew')}
+        >
+          <Plus className="size-5" />
+        </Button>,
+        document.body,
+      )}
+
+      {createOpen && (
+        <Suspense fallback={null}>
+          <EditItemSheet itemId={0} open={createOpen} onOpenChange={setCreateOpen} onSaved={() => refetch()} />
+        </Suspense>
       )}
     </div>
   );

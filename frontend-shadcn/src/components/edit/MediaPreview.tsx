@@ -33,10 +33,12 @@ export function isVideoFile(filename: string) {
 
 export type MediaPreviewParams = {
   filename: string;
-  base: string;
-  category: string;
-  subcategory: string;
-  name: string;
+  base?: string;
+  category?: string;
+  subcategory?: string;
+  name?: string;
+  /** Direct URL to the media. When set, base/category/subcategory/name are ignored. */
+  url?: string;
   kind?: 'auto' | 'video' | 'image';
 };
 
@@ -152,27 +154,28 @@ export function MediaPreviewProvider({
 }) {
   const openMediaPreview = useCallback(
     (params: MediaPreviewParams) => {
-      if (!params.filename) return;
-      const url = resolveUrl(
-        params.base,
-        params.category,
-        params.subcategory,
-        params.name,
-        params.filename,
-        { force: false },
-      );
+      if (!params.filename && !params.url) return;
+      const resolve = (opts?: { force?: boolean }) =>
+        params.url ??
+        resolveUrl(
+          params.base ?? '',
+          params.category ?? '',
+          params.subcategory ?? '',
+          params.name ?? '',
+          params.filename,
+          opts,
+        );
       const kind = params.kind ?? 'auto';
       const asVideo = kind === 'video' || (kind === 'auto' && isVideoFile(params.filename));
       if (asVideo) {
+        const url = resolve({ force: false });
         // Defer until the opening click finishes so Radix Sheet won't treat it as outside dismiss.
         queueMicrotask(() => {
           onVideoPreviewChange({ url, filename: params.filename });
         });
       } else {
         onVideoPreviewChange(null);
-        openPhotoSwipeFromUrl(
-          resolveUrl(params.base, params.category, params.subcategory, params.name, params.filename),
-        );
+        openPhotoSwipeFromUrl(resolve());
       }
     },
     [onVideoPreviewChange],

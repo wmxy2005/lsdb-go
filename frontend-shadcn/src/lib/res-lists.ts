@@ -13,9 +13,10 @@ const STORAGE_KEY_BASE = 'lsdb:resBaseList';
 const STORAGE_KEY_TYPE = 'lsdb:resTypeList';
 
 // The bundled CONFIG is the last-resort fallback (offline / empty cache / API down).
+// Spread into mutable copies so a readonly (`as const`) CONFIG still satisfies the type.
 const FALLBACK: ResLists = {
-  resBaseList: CONFIG.resBaseList as ResBaseItem[],
-  resTypeList: CONFIG.resTypeList as ResTypeItem[],
+  resBaseList: [...CONFIG.resBaseList] as ResBaseItem[],
+  resTypeList: [...CONFIG.resTypeList] as ResTypeItem[],
 };
 
 function readCachedArray<T>(key: string): T[] | null {

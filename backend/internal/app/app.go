@@ -132,6 +132,7 @@ func New() (*Server, error) {
 	api.GET("/items/:id", itemHandler.Get)
 	api.POST("/items", itemHandler.Create)
 	api.PUT("/items/:id", itemHandler.Update)
+	api.DELETE("/items/:id", itemHandler.Delete)
 	api.GET("/favorites", itemHandler.Favorites)
 	api.POST("/items/:id/favorite", itemHandler.AddFavorite)
 	api.DELETE("/items/:id/favorite", itemHandler.RemoveFavorite)

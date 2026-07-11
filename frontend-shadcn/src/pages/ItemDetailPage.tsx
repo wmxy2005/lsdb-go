@@ -592,6 +592,7 @@ export default function ItemDetailPage() {
         open={editOpen}
         onOpenChange={setEditOpen}
         onSaved={() => refetch()}
+        onDeleted={() => navigate("/items")}
       />
       <ConsoleDialog
         open={syncOpen}

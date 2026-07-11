@@ -27,7 +27,7 @@ func newConfigTestService(t *testing.T) (*ConfigService, *repository.SettingRepo
 	return NewConfigService(repo), repo
 }
 
-func TestConfigServiceGetSeedsDefaults(t *testing.T) {
+func TestConfigServiceGetReturnsDefaultsWithoutPersisting(t *testing.T) {
 	svc, repo := newConfigTestService(t)
 
 	cfg, err := svc.Get()
@@ -40,20 +40,22 @@ func TestConfigServiceGetSeedsDefaults(t *testing.T) {
 		t.Fatalf("resBaseList is not a JSON array: %v", err)
 	}
 	if len(base) == 0 {
-		t.Fatal("resBaseList seeded empty")
+		t.Fatal("resBaseList default empty")
 	}
 	var typ []map[string]any
 	if err := json.Unmarshal(cfg.ResTypeList, &typ); err != nil {
 		t.Fatalf("resTypeList is not a JSON array: %v", err)
 	}
 	if len(typ) == 0 {
-		t.Fatal("resTypeList seeded empty")
+		t.Fatal("resTypeList default empty")
 	}
 
-	// The seed is persisted, so a second call reads the stored row.
-	value, found, err := repo.Get(settingKeyResBase)
-	if err != nil || !found || value == "" {
-		t.Fatalf("seed not persisted: found=%v value=%q err=%v", found, value, err)
+	// The default is served read-only; it must not be imported into the settings table.
+	if _, found, err := repo.Get(settingKeyResBase); err != nil || found {
+		t.Fatalf("resBaseList default should not be persisted: found=%v err=%v", found, err)
+	}
+	if _, found, err := repo.Get(settingKeyResType); err != nil || found {
+		t.Fatalf("resTypeList default should not be persisted: found=%v err=%v", found, err)
 	}
 }
 

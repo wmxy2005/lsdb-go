@@ -1,6 +1,7 @@
 import { deleteResource, uploadResource } from "@/api/resource";
-import { newItem, queryItem, updateItem } from "@/api/items";
-import type { ItemInfo } from "@/api/types";
+import { deleteItem, newItem, queryItem, updateItem } from "@/api/items";
+import { openFolder } from "@/api/cmd";
+import type { ApiResult, ImageInfo, ItemInfo } from "@/api/types";
 import { EditImageList } from "@/components/edit/EditImageList";
 import {
   isMediaPreviewActive,
@@ -24,6 +25,13 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -33,7 +41,7 @@ import { cn } from "@/lib/utils";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { Loader2, Save, FolderOpen, FileText, RotateCcw, Pencil, Maximize2, Minimize2, X } from "lucide-react";
+import { Loader2, Save, FolderOpen, FileText, RotateCcw, Pencil, Trash2, Maximize2, Minimize2, X } from "lucide-react";
 import { apiErrorMessage } from "@/lib/api-error";
 
 function EditSheetSkeleton() {
@@ -71,14 +79,41 @@ function isPhotoSwipeActive() {
   return document.querySelector(".pswp") !== null;
 }
 
-function PathBreadcrumb({ parts }: { parts: string[] }) {
+function PathBreadcrumb({
+  parts,
+  onOpen,
+  title,
+}: {
+  parts: string[];
+  onOpen?: () => void;
+  title?: string;
+}) {
   const filtered = parts.filter(Boolean);
   if (filtered.length === 0) return null;
+  const baseClass =
+    "flex items-center gap-1.5 text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider mt-1.5 font-mono truncate max-w-full";
+  const content = (
+    <>
+      <FolderOpen className="size-3 shrink-0" />
+      <span className="truncate">{filtered.join(" / ")}</span>
+    </>
+  );
+  if (!onOpen) {
+    return <div className={baseClass}>{content}</div>;
+  }
   return (
-    <div className="flex items-center gap-1.5 text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider mt-1.5 font-mono truncate max-w-full">
-      <FolderOpen className="size-3 text-zinc-400 shrink-0" />
-      <span>{filtered.join(" / ")}</span>
-    </div>
+    <button
+      type="button"
+      onClick={onOpen}
+      title={title}
+      aria-label={title}
+      className={cn(
+        baseClass,
+        "cursor-pointer transition-colors hover:text-primary focus-visible:text-primary focus-visible:outline-none",
+      )}
+    >
+      {content}
+    </button>
   );
 }
 
@@ -87,18 +122,27 @@ export function EditItemSheet({
   open,
   onOpenChange,
   onSaved,
+  onDeleted,
 }: {
   itemId: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved?: () => void;
+  onDeleted?: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const isNew = itemId <= 0;
+  // `itemId` is the prop; `activeItemId` is the id actually being edited. After
+  // creating a new item we adopt its returned id so the sheet flips into edit
+  // mode and stays open for continued editing (and resource uploads).
+  const [activeItemId, setActiveItemId] = useState(itemId);
+  useEffect(() => {
+    if (open) setActiveItemId(itemId);
+  }, [open, itemId]);
+  const isNew = activeItemId <= 0;
   const { data, isLoading } = useQuery({
-    queryKey: ["item-edit", itemId],
-    queryFn: () => queryItem(itemId),
-    enabled: open && itemId > 0,
+    queryKey: ["item-edit", activeItemId],
+    queryFn: () => queryItem(activeItemId),
+    enabled: open && activeItemId > 0,
   });
   const item: ItemInfo | undefined = data?.success ? data.data : undefined;
 
@@ -118,6 +162,8 @@ export function EditItemSheet({
   const [tags3, setTags3] = useState<string[]>([]);
   const [imgList, setImgList] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
   const [videoPreview, setVideoPreview] = useState<VideoPreviewState>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -128,6 +174,7 @@ export function EditItemSheet({
       setVideoPreview(null);
       setNameEditEnabled(false);
       setIsMaximized(false);
+      setConfirmDeleteOpen(false);
     }
   }, [open]);
 
@@ -239,22 +286,66 @@ export function EditItemSheet({
     }
     setSaving(true);
     const payload = buildPayload();
-    const res = isNew
-      ? await newItem(payload)
-      : await updateItem(itemId, payload);
-    if (res.success) {
-      toast.success(t("toast.saveSuccess"));
-      onOpenChange(false);
-      onSaved?.();
+    if (isNew) {
+      const res = await newItem(payload);
+      if (res.success) {
+        toast.success(t("toast.saveSuccess"));
+        onSaved?.();
+        const created = res.data;
+        const newId = created?.id ?? 0;
+        if (created && newId > 0) {
+          // Keep the sheet open and switch into edit mode on the just-created
+          // item so the user can continue editing and upload resources to it.
+          queryClient.setQueryData(["item-edit", newId], res);
+          setActiveItemId(newId);
+        } else {
+          onOpenChange(false);
+        }
+      } else {
+        toast.error(apiErrorMessage(t, res.message, "toast.saveFailed"));
+      }
     } else {
-      toast.error(apiErrorMessage(t, res.message, "toast.saveFailed"));
+      const res = await updateItem(activeItemId, payload);
+      if (res.success) {
+        toast.success(t("toast.saveSuccess"));
+        onOpenChange(false);
+        onSaved?.();
+      } else {
+        toast.error(apiErrorMessage(t, res.message, "toast.saveFailed"));
+      }
     }
     setSaving(false);
+  };
+
+  const handleDelete = async () => {
+    setDeleting(true);
+    const res = await deleteItem(activeItemId);
+    setDeleting(false);
+    if (res.success) {
+      toast.success(t("toast.deleted"));
+      setConfirmDeleteOpen(false);
+      onOpenChange(false);
+      // Detail-page callers navigate away (the item is gone); list callers refetch.
+      (onDeleted ?? onSaved)?.();
+    } else {
+      toast.error(apiErrorMessage(t, res.message, "toast.deleteFailed"));
+    }
   };
 
   const handleReset = () => {
     resetForm();
     toast.success(t("toast.resetDone"));
+  };
+
+  const handleOpenFolder = async () => {
+    if (!item) return;
+    const path = [item.base, item.category, item.subcategory, item.name]
+      .filter(Boolean)
+      .join("/");
+    if (!path) return;
+    const res = await openFolder(path);
+    if (res.success) toast.success(t("toast.openFolderSuccess"));
+    else toast.error(res.message ?? t("toast.openFolderFailed"));
   };
 
   const handleEnableNameEdit = () => {
@@ -271,7 +362,7 @@ export function EditItemSheet({
   });
 
   const refreshEditData = () => {
-    queryClient.invalidateQueries({ queryKey: ["item-edit", itemId] });
+    queryClient.invalidateQueries({ queryKey: ["item-edit", activeItemId] });
     onSaved?.();
   };
 
@@ -289,7 +380,26 @@ export function EditItemSheet({
     const res = await deleteResource(resourcePath(filename));
     if (res.success) {
       toast.success(t("toast.deleted"));
-      refreshEditData();
+      // Drop the file from the cached item so it leaves the resource list (and any
+      // gallery/thumbnail reference) immediately; saving later persists the change.
+      queryClient.setQueryData<ApiResult<ItemInfo>>(["item-edit", activeItemId], (old) => {
+        if (!old?.success || !old.data) return old;
+        const data = old.data;
+        const keepImage = (img: ImageInfo) => (img.value ?? img.name) !== filename;
+        return {
+          ...old,
+          data: {
+            ...data,
+            thumbnail: data.thumbnail === filename ? "" : data.thumbnail,
+            roll: data.roll === filename ? "" : data.roll,
+            trailer: data.trailer === filename ? "" : data.trailer,
+            imgList: data.imgList?.filter(keepImage),
+            imgList1: data.imgList1?.filter(keepImage),
+            imgList2: data.imgList2?.filter(keepImage),
+            fileList: data.fileList?.filter((file) => file.value !== filename),
+          },
+        };
+      });
     } else {
       toast.error(res.message ?? t("toast.deleteFailed"));
     }
@@ -300,7 +410,7 @@ export function EditItemSheet({
   const handleOpenChange = (next: boolean) => {
     if (
       !next &&
-      (isPhotoSwipeActive() || isMediaPreviewActive() || videoPreview !== null)
+      (isPhotoSwipeActive() || isMediaPreviewActive() || videoPreview !== null || confirmDeleteOpen)
     )
       return;
     if (!next) setVideoPreview(null);
@@ -316,6 +426,7 @@ export function EditItemSheet({
   const closeLabel = t("common.close", "Close");
 
   return (
+    <>
     <Sheet open={open} onOpenChange={handleOpenChange} modal={false}>
       {open &&
         createPortal(
@@ -343,7 +454,7 @@ export function EditItemSheet({
           if (isOutsidePreviewTarget(e.target)) e.preventDefault();
         }}
         onEscapeKeyDown={(e) => {
-          if (isPhotoSwipeActive() || isMediaPreviewActive())
+          if (isPhotoSwipeActive() || isMediaPreviewActive() || confirmDeleteOpen)
             e.preventDefault();
         }}
       >
@@ -390,6 +501,8 @@ export function EditItemSheet({
                   item.subcategory ?? "",
                   item.name ?? "",
                 ]}
+                onOpen={handleOpenFolder}
+                title={t("action.openFolder")}
               />
             )}
           </SheetHeader>
@@ -591,15 +704,26 @@ export function EditItemSheet({
 
           <div className="flex shrink-0 items-center justify-between gap-2.5 border-t border-border/40 px-6 py-4 bg-zinc-50/50 dark:bg-zinc-900/10">
             {!isNew ? (
-              <Button
-                variant="ghost"
-                onClick={handleReset}
-                disabled={saving || showLoading}
-                className="h-9 rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors flex items-center gap-2"
-              >
-                <RotateCcw className="size-3.5" />
-                {t("edit.reset")}
-              </Button>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant="ghost"
+                  onClick={handleReset}
+                  disabled={saving || showLoading || deleting}
+                  className="h-9 rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors flex items-center gap-2"
+                >
+                  <RotateCcw className="size-3.5" />
+                  {t("edit.reset")}
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => setConfirmDeleteOpen(true)}
+                  disabled={saving || showLoading || deleting}
+                  className="h-9 rounded-lg text-xs font-semibold text-destructive hover:text-destructive hover:bg-destructive/10 transition-colors flex items-center gap-2"
+                >
+                  <Trash2 className="size-3.5" />
+                  {t("edit.delete")}
+                </Button>
+              </div>
             ) : (
               <span />
             )}
@@ -634,5 +758,39 @@ export function EditItemSheet({
         </MediaPreviewProvider>
       </SheetContent>
     </Sheet>
+
+      <Dialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
+        <DialogContent className="max-w-sm rounded-xl border-border/40">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <Trash2 className="size-4" />
+              {t("edit.deleteConfirm.title")}
+            </DialogTitle>
+            <DialogDescription className="pt-1 leading-relaxed">
+              {t("edit.deleteConfirm.description")}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2.5 pt-2">
+            <Button
+              variant="outline"
+              onClick={() => setConfirmDeleteOpen(false)}
+              disabled={deleting}
+              className="h-9 rounded-lg text-xs font-semibold border-border/60"
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleDelete}
+              disabled={deleting}
+              className="h-9 rounded-lg text-xs font-semibold flex items-center gap-2"
+            >
+              {deleting ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
+              {t("edit.deleteConfirm.confirm")}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

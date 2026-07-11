@@ -120,6 +120,26 @@ func (s *ItemService) Update(id string, req model.ItemWrite, userID int64) (map[
 	return s.Get(id, userID)
 }
 
+// Delete removes the item and its resource folder. The DB row goes first so a
+// failure there leaves everything intact; the folder removal is best-effort so a
+// filesystem hiccup can't resurrect an already-deleted item. An empty name is
+// skipped because it would resolve to a shared parent directory.
+func (s *ItemService) Delete(id string, userID int64) error {
+	item, err := s.items.Get(id, userID)
+	if err != nil {
+		return err
+	}
+	if err := s.items.Delete(id); err != nil {
+		return err
+	}
+	if strings.TrimSpace(item.Name) != "" {
+		if dir, derr := s.resources.ResolveDir(item.Base, item.Category, item.Subcategory, item.Name); derr == nil {
+			_ = os.RemoveAll(dir)
+		}
+	}
+	return nil
+}
+
 type itemRenamePlan struct {
 	oldPath string
 	newPath string

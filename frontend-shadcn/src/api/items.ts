@@ -15,8 +15,10 @@ export async function queryItem(itemId: number) {
   });
 }
 
+// The backend responds with the full created item (service Create returns Get),
+// so this is typed as the item, letting callers switch straight into edit mode.
 export async function newItem(data: Record<string, unknown>) {
-  return apiRequest<ApiResult<string>>(`${CONFIG.apiUrl}${CONFIG.detailUrl}`, {
+  return apiRequest<ApiResult<ItemInfo>>(`${CONFIG.apiUrl}${CONFIG.detailUrl}`, {
     method: 'POST',
     data,
   });
@@ -26,6 +28,13 @@ export async function updateItem(itemId: number, data: Record<string, unknown>) 
   return apiRequest<ApiResult<string>>(`${CONFIG.apiUrl}${CONFIG.detailUrl}${itemId}`, {
     method: 'PUT',
     data,
+  });
+}
+
+// Deletes the item and its resource folder on the server.
+export async function deleteItem(itemId: number) {
+  return apiRequest<ApiResult<string>>(`${CONFIG.apiUrl}${CONFIG.detailUrl}${itemId}`, {
+    method: 'DELETE',
   });
 }
 

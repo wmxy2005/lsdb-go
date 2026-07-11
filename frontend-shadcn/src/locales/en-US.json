@@ -141,6 +141,7 @@
     "errWrongPassword": "Current password is incorrect"
   },
   "items": {
+    "addNew": "New archive",
     "filter": {
       "resourceCategory": "Resource Category",
       "allCategories": "All categories",
@@ -430,7 +431,13 @@
     },
     "saving": "Saving...",
     "save": "Save archive",
-    "reset": "Reset"
+    "reset": "Reset",
+    "delete": "Delete",
+    "deleteConfirm": {
+      "title": "Delete archive",
+      "description": "Delete this archive and its resource folder? This action cannot be undone.",
+      "confirm": "Delete"
+    }
   },
   "sync": {
     "consoleLabel": "Task Console",
@@ -558,8 +565,23 @@
       "singleFileSummary": "1 file · {{size}}",
       "fileSummary": "{{count}} files · {{size}}"
     },
+    "messages": {
+      "title": "Messages",
+      "empty": "No conversations yet. Pick a device above to start chatting.",
+      "clearAll": "Clear all",
+      "openChat": "Open chat"
+    },
+    "chat": {
+      "emptyHistory": "No messages yet. Say hi 👋",
+      "offlineHint": "This device is offline. You can send again once it reconnects.",
+      "you": "You",
+      "failed": "Failed",
+      "online": "Online",
+      "offline": "Offline"
+    },
     "toast": {
       "textSent": "Text sent",
+      "deviceOffline": "Device is offline",
       "fileSent": "File sent",
       "clipboardImageSent": "Clipboard image sent",
       "sendFailed": "Send failed",

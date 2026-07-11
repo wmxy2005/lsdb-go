@@ -53,6 +53,20 @@ export function openPhotoSwipeFromUrl(url: string): void {
       index: 0,
     });
     attachPreviewHistory(pswp);
+    openCount += 1;
+    pswp.on('destroy', () => {
+      openCount = Math.max(0, openCount - 1);
+    });
     pswp.init();
   });
+}
+
+// Tracks how many PhotoSwipe lightboxes are currently open. The lightbox mounts
+// on document.body (outside any Radix dialog), so an overlay like a Sheet needs
+// this to avoid closing itself when the lightbox is dismissed via Escape or an
+// outside click.
+let openCount = 0;
+
+export function isPhotoSwipeOpen(): boolean {
+  return openCount > 0;
 }

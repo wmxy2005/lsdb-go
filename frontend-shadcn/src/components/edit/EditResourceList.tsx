@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { resolveUrl } from '@/lib/resource-url';
-import { File, Film, Image as ImageIcon, Trash2, Upload } from 'lucide-react';
+import { Check, File, Film, Image as ImageIcon, Trash2, Upload, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -42,6 +42,7 @@ export function EditResourceList({
   const { openMediaPreview } = useMediaPreview();
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [confirmingFile, setConfirmingFile] = useState<string | null>(null);
   const dragCounterRef = useRef(0);
 
   const getTypeLabel = (type?: string) => {
@@ -185,17 +186,47 @@ export function EditResourceList({
                   )}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-8 rounded-lg text-zinc-400 hover:text-destructive hover:bg-destructive/10 transition-colors shrink-0"
-                    onClick={() => onDelete(f.name)}
-                    title={t('edit.resource.delete')}
-                    aria-label={t('edit.resource.delete')}
-                  >
-                    <Trash2 className="size-3.5" />
-                  </Button>
+                  {confirmingFile === f.name ? (
+                    <>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-8 rounded-lg text-destructive hover:text-destructive hover:bg-destructive/10 transition-colors shrink-0"
+                        onClick={() => {
+                          onDelete(f.name);
+                          setConfirmingFile(null);
+                        }}
+                        title={t('edit.deleteConfirm.confirm')}
+                        aria-label={t('edit.deleteConfirm.confirm')}
+                      >
+                        <Check className="size-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-8 rounded-lg text-muted-foreground hover:text-foreground hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors shrink-0"
+                        onClick={() => setConfirmingFile(null)}
+                        title={t('common.cancel')}
+                        aria-label={t('common.cancel')}
+                      >
+                        <X className="size-3.5" />
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-8 rounded-lg text-zinc-400 hover:text-destructive hover:bg-destructive/10 transition-colors shrink-0"
+                      onClick={() => setConfirmingFile(f.name)}
+                      title={t('edit.resource.delete')}
+                      aria-label={t('edit.resource.delete')}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  )}
                 </div>
               </div>
             );
