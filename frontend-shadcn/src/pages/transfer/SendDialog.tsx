@@ -10,11 +10,12 @@ import {
 import { Progress } from '@/components/ui/progress';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { openPhotoSwipeFromUrl } from '@/lib/photoswipe';
 import { ClipboardPaste, File as FileIcon, ImagePlus, Loader2, Send, Trash2, Upload, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { canReadClipboard, deviceKindIcon, formatBytes, readClipboard, readClipboardImage } from './helpers';
+import { canReadClipboard, deviceKindIcon, formatBytes, isImageFile, readClipboard, readClipboardImage } from './helpers';
 
 type SendDialogProps = {
   open: boolean;
@@ -33,6 +34,27 @@ type SelectedFile = {
 
 function createUploadBatchId(): string {
   return crypto.randomUUID?.() ?? `batch-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+/** Live image thumbnail for a locally selected file; clicking opens the lightbox. */
+function FileThumb({ file, label }: { file: File; label: string }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(file);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [file]);
+  return (
+    <button
+      type="button"
+      onClick={() => url && openPhotoSwipeFromUrl(url)}
+      title={label}
+      aria-label={label}
+      className="flex size-9 shrink-0 cursor-zoom-in items-center justify-center overflow-hidden rounded-lg border border-border/40 bg-background transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+    >
+      {url && <img src={url} alt={file.name} className="h-full w-full object-cover" />}
+    </button>
+  );
 }
 
 export function SendDialog({
@@ -301,9 +323,13 @@ export function SendDialog({
                       className="flex items-center justify-between gap-3 rounded-xl border border-border/40 bg-zinc-50/30 px-4 py-2.5 text-xs transition-all duration-200 hover:bg-zinc-50 dark:bg-zinc-900/10 dark:hover:bg-zinc-900/20"
                     >
                       <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                        <div className="shrink-0 rounded-lg border border-border/40 bg-background p-1.5">
-                          <FileIcon className="size-4 text-violet-500" />
-                        </div>
+                        {isImageFile(item.file) ? (
+                          <FileThumb file={item.file} label={t('common.preview')} />
+                        ) : (
+                          <div className="shrink-0 rounded-lg border border-border/40 bg-background p-1.5">
+                            <FileIcon className="size-4 text-violet-500" />
+                          </div>
+                        )}
                         <div className="min-w-0 flex-1">
                           <div className="truncate font-mono font-medium text-zinc-700 dark:text-zinc-300" title={item.file.name}>
                             {item.file.name}

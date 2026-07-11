@@ -63,6 +63,16 @@ type Itemfavi struct {
 
 func (Itemfavi) TableName() string { return "itemfavi" }
 
+// Setting is a generic key/value store row. Used for server-owned config such
+// as the resource base / type lists (stored as JSON strings under fixed keys).
+type Setting struct {
+	Key       string  `gorm:"column:key;primaryKey"`
+	Value     string  `gorm:"column:value"`
+	UpdatedAt *string `gorm:"column:updated_at"`
+}
+
+func (Setting) TableName() string { return "settings" }
+
 type ItemWrite struct {
 	Base        *string    `json:"base"`
 	Category    *string    `json:"category"`

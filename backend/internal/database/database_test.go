@@ -116,6 +116,94 @@ func assertTimestampGenerated(t *testing.T, db *gorm.DB, table string, column st
 	}
 }
 
+// TestMigrateAddsTimestampColumnsToLegacyTables guards the startup path against a
+// database created before items/itemfavi had created_at/updated_at. AutoMigrate
+// alone emits `ALTER TABLE ... ADD created_at ... DEFAULT (CURRENT_TIMESTAMP)`,
+// which SQLite rejects ("Cannot add a column with non-constant default").
+// ensureLegacyTimestampColumns must add the columns first as plain TEXT so the
+// migration succeeds; AutoMigrate then rebuilds the table to attach the default,
+// preserving existing rows. The DDL below mirrors the real production schema
+// (quoted identifiers, one column per line) as emitted by an older GORM.
+func TestMigrateAddsTimestampColumnsToLegacyTables(t *testing.T) {
+	dir := t.TempDir()
+	db, err := Open(filepath.Join(dir, "legacy.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		sqlDB, _ := db.DB()
+		sqlDB.Close()
+	}()
+
+	// Legacy items: only id..type, no timestamp columns (matches an old test.db).
+	stmts := []string{
+		`CREATE TABLE "items" (
+  "id" INTEGER,
+  "base" TEXT,
+  "category" TEXT,
+  "subcategory" TEXT,
+  "name" TEXT,
+  "title" TEXT,
+  "date" TEXT,
+  "thumbnail" TEXT,
+  "roll" TEXT,
+  "trailer" TEXT,
+  "tag" TEXT,
+  "tag2" TEXT,
+  "tag3" TEXT,
+  "extra" TEXT,
+  "content" TEXT,
+  "images" TEXT,
+  "type" integer,
+  PRIMARY KEY ("id")
+)`,
+		`INSERT INTO items(id,name,title,content,tag,tag2,tag3) VALUES (7,'n','t','c','','','')`,
+		`CREATE TABLE "itemfavi" (
+  "id" integer PRIMARY KEY AUTOINCREMENT,
+  "user_id" integer,
+  "item_id" integer,
+  "expired" integer
+)`,
+		`INSERT INTO itemfavi(user_id,item_id,expired) VALUES (1,7,0)`,
+	}
+	for _, s := range stmts {
+		if err := db.Exec(s).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Regression: used to fail with "Cannot add a column with non-constant default".
+	if err := Migrate(db); err != nil {
+		t.Fatalf("Migrate over legacy schema: %v", err)
+	}
+
+	// items converges fully: columns present with the CURRENT_TIMESTAMP default.
+	assertTimestampDefault(t, db, "items", "created_at")
+	assertTimestampDefault(t, db, "items", "updated_at")
+	// itemfavi at minimum gains the columns (the app writes both from Go).
+	for _, col := range []string{"created_at", "updated_at"} {
+		has, err := hasColumn(db, "itemfavi", col)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !has {
+			t.Fatalf("expected itemfavi.%s to exist after migration", col)
+		}
+	}
+	if !db.Migrator().HasIndex(&model.Itemfavi{}, "idx_itemfavi_user_item") {
+		t.Fatal("expected itemfavi unique index after migrating a legacy table")
+	}
+
+	// The rebuild that attaches the default must preserve existing row data.
+	var name string
+	if err := db.Raw("SELECT name FROM items WHERE id = 7").Scan(&name).Error; err != nil {
+		t.Fatal(err)
+	}
+	if name != "n" {
+		t.Fatalf("legacy item row lost after migration: name = %q", name)
+	}
+}
+
 func TestOpenEnablesWAL(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "wal.db")

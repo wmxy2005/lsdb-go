@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
-import { Eye, File, Film, Image as ImageIcon, Trash2, Upload } from 'lucide-react';
+import { resolveUrl } from '@/lib/resource-url';
+import { File, Film, Image as ImageIcon, Trash2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -138,9 +139,36 @@ export function EditResourceList({
                 className="flex items-center justify-between gap-3 rounded-xl border border-border/40 bg-zinc-50/30 dark:bg-zinc-900/10 px-4 py-2.5 text-xs transition-all duration-200 hover:bg-zinc-50 dark:hover:bg-zinc-900/20"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                  <div className="p-1.5 rounded-lg bg-background border border-border/40 shrink-0">
-                    {getFileIcon(f.type)}
-                  </div>
+                  {previewKind === 'image' ? (
+                    <button
+                      type="button"
+                      onClick={handlePreviewClick(f, 'image')}
+                      title={t('common.preview')}
+                      aria-label={t('common.preview')}
+                      className="flex size-9 shrink-0 cursor-zoom-in items-center justify-center overflow-hidden rounded-lg border border-border/40 bg-background transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                    >
+                      <img
+                        src={resolveUrl(base, category, subcategory, name, f.name)}
+                        alt={f.name}
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+                  ) : previewKind === 'video' ? (
+                    <button
+                      type="button"
+                      onClick={handlePreviewClick(f, 'video')}
+                      title={t('common.preview')}
+                      aria-label={t('common.preview')}
+                      className="flex size-9 shrink-0 cursor-zoom-in items-center justify-center rounded-lg border border-border/40 bg-background transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800/60"
+                    >
+                      {getFileIcon(f.type)}
+                    </button>
+                  ) : (
+                    <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border/40 bg-background">
+                      {getFileIcon(f.type)}
+                    </div>
+                  )}
                   <span
                     className="truncate font-mono text-zinc-700 dark:text-zinc-300 font-medium"
                     title={f.name}
@@ -157,19 +185,6 @@ export function EditResourceList({
                   )}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  {previewKind && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="size-8 rounded-lg text-zinc-400 hover:text-foreground hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors shrink-0"
-                      onClick={handlePreviewClick(f, previewKind)}
-                      title={t('common.preview')}
-                      aria-label={t('common.preview')}
-                    >
-                      <Eye className="size-3.5" />
-                    </Button>
-                  )}
                   <Button
                     type="button"
                     variant="ghost"

@@ -71,15 +71,68 @@ func isInMemory(path string) bool {
 }
 
 func Migrate(db *gorm.DB) error {
+	if err := ensureLegacyTimestampColumns(db); err != nil {
+		return err
+	}
 	if err := db.AutoMigrate(
 		&model.User{},
 		&model.Item{},
 		&model.Role{},
 		&model.Itemfavi{},
+		&model.Setting{},
 	); err != nil {
 		return err
 	}
 	return MigrateItemsFTS(db)
+}
+
+// ensureLegacyTimestampColumns adds created_at/updated_at to tables that predate
+// them. The Item/Itemfavi models declare those columns with
+// default:(CURRENT_TIMESTAMP); left to AutoMigrate on an existing table, GORM
+// emits `ALTER TABLE ... ADD created_at ... DEFAULT (CURRENT_TIMESTAMP)`, which
+// SQLite rejects with "Cannot add a column with non-constant default" — ADD
+// COLUMN only accepts a constant default. Adding the columns first as plain
+// nullable TEXT sidesteps that: AutoMigrate then reconciles the default by
+// rebuilding the table via CREATE TABLE (which does allow the expression) once,
+// after which the schema matches and no rebuild recurs. Fresh databases skip
+// this entirely — the table doesn't exist yet, so CREATE TABLE gives them the
+// columns and default directly.
+func ensureLegacyTimestampColumns(db *gorm.DB) error {
+	// Only tables whose models carry a non-constant timestamp default need this.
+	legacy := []struct {
+		table string
+		cols  []string
+	}{
+		{"items", []string{"created_at", "updated_at"}},
+		{"itemfavi", []string{"created_at", "updated_at"}},
+	}
+	for _, t := range legacy {
+		if !db.Migrator().HasTable(t.table) {
+			continue // fresh DB: CREATE TABLE handles it
+		}
+		for _, col := range t.cols {
+			has, err := hasColumn(db, t.table, col)
+			if err != nil {
+				return err
+			}
+			if has {
+				continue
+			}
+			// table/col are fixed internal identifiers (not user input), so
+			// interpolation here is safe.
+			if err := db.Exec("ALTER TABLE " + t.table + " ADD COLUMN " + col + " TEXT").Error; err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// hasColumn reports whether table already has the named column.
+func hasColumn(db *gorm.DB, table, col string) (bool, error) {
+	var n int64
+	err := db.Raw("SELECT count(*) FROM pragma_table_info(?) WHERE name = ?", table, col).Scan(&n).Error
+	return n > 0, err
 }
 
 // itemsFTSDDL builds the trigram FTS5 index over the items text columns plus

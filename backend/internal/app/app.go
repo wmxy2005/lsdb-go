@@ -43,6 +43,7 @@ func New() (*Server, error) {
 	itemRepo := repository.NewItemRepository(db)
 	roleRepo := repository.NewRoleRepository(db)
 	favoriteRepo := repository.NewFavoriteRepository(db)
+	settingRepo := repository.NewSettingRepository(db)
 
 	authSvc := service.NewAuthService(userRepo, cfg.JWTSecret, cfg.JWTExpireDays, cfg.JWTRefreshDays)
 	commandSvc := service.NewCommandService(cfg.FileRoot)
@@ -52,6 +53,7 @@ func New() (*Server, error) {
 	itemSvc := service.NewItemService(itemRepo, roleSvc, resourceSvc)
 	favoriteSvc := service.NewFavoriteService(favoriteRepo)
 	transferSvc := service.NewTransferService(cfg.TransferTmpDir)
+	configSvc := service.NewConfigService(settingRepo)
 
 	authHandler := handler.NewAuthHandler(authSvc)
 	commandHandler := handler.NewCommandHandler(commandSvc)
@@ -61,6 +63,7 @@ func New() (*Server, error) {
 	resourceHandler := handler.NewResourceHandler(resourceSvc)
 	speedTestHandler := handler.NewSpeedTestHandler()
 	transferHandler := handler.NewTransferHandler(transferSvc)
+	configHandler := handler.NewConfigHandler(configSvc)
 
 	if mode := strings.TrimSpace(cfg.GinMode); mode != "" {
 		gin.SetMode(mode)
@@ -81,6 +84,9 @@ func New() (*Server, error) {
 	r.POST("/api/auth/register", authHandler.Register)
 	r.POST("/api/auth/login", authHandler.Login)
 	r.GET("/api/resource", resourceHandler.Get)
+	// Resource base/type lists are server-owned config, not sensitive; public so
+	// the frontend can prime its cache without a token (like /api/resource).
+	r.GET("/api/config", configHandler.Get)
 	// Device-to-device transfer is usable WITHOUT logging in. All its routes
 	// are public via AuthOptional: a token (query string for EventSource / the
 	// download anchor, header for the rest) is honored when present so a

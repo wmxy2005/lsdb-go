@@ -1,8 +1,8 @@
 import type { ItemInfo } from '@/api/types';
-import { CONFIG } from '@/constants';
+import { getResBaseList } from '@/lib/res-lists';
 
 export function getBaseLabel(base?: string) {
-  return CONFIG.resBaseList.find((b) => b.name === base)?.label ?? base ?? '';
+  return getResBaseList().find((b) => b.name === base)?.label ?? base ?? '';
 }
 
 export function getTagName(tag: NonNullable<ItemInfo['tagList']>[number]) {

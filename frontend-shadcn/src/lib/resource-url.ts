@@ -1,5 +1,6 @@
 import { CONFIG, DIR_SEP } from '@/constants';
 import { loadItemsSortPreference, normalizeItemsSort } from '@/lib/items-page-cache';
+import { getResBaseList } from '@/lib/res-lists';
 
 export function resolvePath(
   resBase: string | undefined,
@@ -90,6 +91,6 @@ export function resolveTagColor(type: string, index: number) {
 const BASE_COLORS = ['#f56a00', '#7265e6', '#ffbf00', '#00a2ae'];
 
 export function resolveBaseColor(base: string) {
-  const index = CONFIG.resBaseList.findIndex((item) => item.name === base);
+  const index = getResBaseList().findIndex((item) => item.name === base);
   return BASE_COLORS[(index >= 0 ? index : 0) % BASE_COLORS.length];
 }

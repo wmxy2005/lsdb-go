@@ -134,6 +134,12 @@ export function isImageOffer(offer: TransferFileOffer): boolean {
   return IMAGE_EXTENSION.test(offer.name);
 }
 
+/** True when a locally selected File looks like a displayable image. */
+export function isImageFile(file: File): boolean {
+  if (file.type?.toLowerCase().startsWith('image/')) return true;
+  return IMAGE_EXTENSION.test(file.name);
+}
+
 /**
  * Copy an image file to the clipboard. The async Clipboard API only reliably
  * accepts image/png across browsers, so JPEG/WebP/etc. are re-encoded to PNG via

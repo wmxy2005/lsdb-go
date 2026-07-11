@@ -15,6 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { DatePicker } from '@/components/ui/date-picker';
 import { CONFIG } from '@/constants';
+import { useResLists, type ResBaseItem as ResBaseListItem } from '@/lib/res-lists';
 import { useItemsListScroll } from '@/hooks/use-items-list-scroll';
 import { useItemsPageData } from '@/hooks/use-items-page-data';
 import { usePageTitle } from '@/hooks/use-page-title-context';
@@ -52,18 +53,18 @@ const filterSelectClass = `h-9 bg-background/50 border-border/60 rounded-lg text
 
 const filterChipClass = 'h-6 text-[10px] font-medium px-2.5 rounded-md';
 
-type ResBaseItem = (typeof CONFIG.resBaseList)[number];
+type ResBaseItem = ResBaseListItem;
 
-function getGroupedResBases() {
+function getGroupedResBases(resBaseList: ResBaseItem[]) {
   const childMap = new Map<string, ResBaseItem[]>();
-  for (const item of CONFIG.resBaseList) {
+  for (const item of resBaseList) {
     if (!item.parent) continue;
     const children = childMap.get(item.parent) ?? [];
     children.push(item);
     childMap.set(item.parent, children);
   }
 
-  return CONFIG.resBaseList
+  return resBaseList
     .filter((item) => !item.parent)
     .map((item) => ({
       item,
@@ -357,7 +358,8 @@ export default function ItemsPage() {
     () => `${location.key}${effectiveSearch}`,
     [location.key, effectiveSearch],
   );
-  const groupedResBases = useMemo(() => getGroupedResBases(), []);
+  const { resBaseList, resTypeList } = useResLists();
+  const groupedResBases = useMemo(() => getGroupedResBases(resBaseList), [resBaseList]);
 
   // Date filters are controlled (custom locale-aware picker); seed from the URL
   // and resync whenever navigation changes them.
@@ -467,7 +469,7 @@ export default function ItemsPage() {
           <div className="flex flex-col gap-1.5">
             <span className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider self-start">{t('items.filter.displayType')}</span>
             <div className="flex items-center gap-1 rounded-lg border border-border/60 bg-zinc-100/50 dark:bg-zinc-900/30 p-1 h-9">
-              {CONFIG.resTypeList.map((typeItem) => {
+              {resTypeList.map((typeItem) => {
                 const isSelected = params.type === typeItem.name || (!params.type && !typeItem.name);
                 return (
                   <Button

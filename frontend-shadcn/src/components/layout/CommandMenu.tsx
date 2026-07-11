@@ -1,7 +1,7 @@
 import { queryItemList } from "@/api/items"
 import type { ItemInfo } from "@/api/types"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
-import { CONFIG } from "@/constants/config"
+import { getResBaseList } from "@/lib/res-lists"
 import { useAuth } from "@/hooks/use-auth"
 import { useTheme } from "@/providers/ThemeProvider"
 import { cn } from "@/lib/utils"
@@ -49,7 +49,7 @@ type SelectableRow =
     }
 
 function baseLabel(base?: string) {
-  return CONFIG.resBaseList.find((b) => b.name === base)?.label ?? base ?? ""
+  return getResBaseList().find((b) => b.name === base)?.label ?? base ?? ""
 }
 
 const CATEGORIES: CommandCategory[] = ["navigation", "systemActions"]
