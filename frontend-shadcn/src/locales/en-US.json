@@ -41,7 +41,8 @@
   "search": {
     "placeholder": "Search archives...",
     "placeholderDesktop": "Search resources and archives...",
-    "placeholderMobile": "Search..."
+    "placeholderMobile": "Search...",
+    "submit": "Search"
   },
   "commandMenu": {
     "brand": "LSDB Command Palette",

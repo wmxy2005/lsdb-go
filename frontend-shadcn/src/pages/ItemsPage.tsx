@@ -392,10 +392,27 @@ export default function ItemsPage() {
   // which briefly clear pageInfo) keep showing it instead of flashing back to
   // the page default. The default is only used on the very first load.
   const lastDocumentTitleRef = useRef<string | null>(null);
+  // Derive the title from the backend title, falling back through
+  // subcategory -> category -> base (first non-empty wins) before the
+  // generic "全部" default. Returns null when nothing applies (=> "全部").
+  const documentTitleInfo = useMemo(() => {
+    if (!pageInfo) return null;
+    const rawTitle = pageInfo.title?.trim() ?? '';
+    if (rawTitle && rawTitle !== 'all') return rawTitle;
+    const sub = pageInfo.subcategory?.filter(Boolean).join(' ').trim();
+    if (sub) return sub;
+    const cat = pageInfo.category?.filter(Boolean).join(' ').trim();
+    if (cat) return cat;
+    const base = pageInfo.base?.trim();
+    if (base) {
+      const entry = resBaseList.find((b) => b.name === base);
+      return entry?.label ?? base;
+    }
+    return null;
+  }, [pageInfo, resBaseList]);
   const documentTitle = useMemo(() => {
     if (!pageInfo) return lastDocumentTitleRef.current ?? t('breadcrumb.itemsList');
-    const rawTitle = pageInfo.title?.trim() ?? '';
-    const info = rawTitle === 'all' || !rawTitle ? t('config.all') : rawTitle;
+    const info = documentTitleInfo ?? t('config.all');
     const title = t('page.documentTitle', {
       info,
       page: pageInfo.current ?? urlParams.page,
@@ -403,9 +420,9 @@ export default function ItemsPage() {
     });
     lastDocumentTitleRef.current = title;
     return title;
-  }, [pageInfo, urlParams.page, t]);
+  }, [pageInfo, documentTitleInfo, urlParams.page, t]);
 
-  const breadcrumbLabel = pageInfo?.title?.trim() ? pageInfo.title : null;
+  const breadcrumbLabel = documentTitleInfo;
   usePageTitle(documentTitle, breadcrumbLabel);
 
   useItemsListScroll(scrollKey, !!pageInfo && !isLoading, shouldRestoreCache);

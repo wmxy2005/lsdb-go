@@ -159,6 +159,18 @@ export function buildItemsSearch(params: ItemsUrlParams): string {
   return query ? `?${query}` : '';
 }
 
+// Builds the `/items` query string for a bare keyword search, honoring the
+// user's saved sort/page-size preferences. Shared by the header search box,
+// the SearchBar, and the command menu so they stay in sync.
+export function buildItemsKeywordSearch(keyword: string): string {
+  const params = new URLSearchParams({ keyword });
+  const sort = loadItemsSortPreference();
+  const pageSize = loadItemsPageSizePreference();
+  if (sort) params.set('sort', sort);
+  if (pageSize !== DEFAULT_PAGE_SIZE) params.set('pageSize', String(pageSize));
+  return `?${params.toString()}`;
+}
+
 export function itemsParamsToApiParams(params: ItemsUrlParams) {
   return {
     keyword: params.keyword ?? undefined,

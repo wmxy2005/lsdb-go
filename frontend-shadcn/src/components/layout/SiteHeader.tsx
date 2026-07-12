@@ -6,6 +6,8 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 
 import { Button } from "@/components/ui/button"
 
+import { ClearableInput } from "@/components/ui/clearable-input"
+
 import {
 
   DropdownMenu,
@@ -40,6 +42,8 @@ import { Link, useLocation, useNavigate } from "react-router-dom"
 
 import { CommandMenu } from "./CommandMenu"
 
+import { buildItemsKeywordSearch } from "@/lib/items-page-cache"
+
 
 
 export function SiteHeader() {
@@ -55,6 +59,22 @@ export function SiteHeader() {
   const dynamicBreadcrumbLabel = usePageBreadcrumbLabel()
 
   const [commandMenuOpen, setCommandMenuOpen] = useState(false)
+
+  const [headerKeyword, setHeaderKeyword] = useState("")
+
+
+
+  const handleHeaderSearch = (e: React.FormEvent) => {
+
+    e.preventDefault()
+
+    const kw = headerKeyword.trim()
+
+    if (kw) navigate(`/items${buildItemsKeywordSearch(kw)}`)
+
+    else setCommandMenuOpen(true)
+
+  }
 
 
 
@@ -265,33 +285,47 @@ export function SiteHeader() {
 
           {isAuthenticated && (
 
-            <div className="relative w-full max-w-sm">
+            <form onSubmit={handleHeaderSearch} role="search" className="relative w-full max-w-sm md:w-40 lg:w-64">
 
-              <Button
+              <button
 
-                variant="outline"
+                type="submit"
 
-                onClick={() => setCommandMenuOpen(true)}
+                aria-label={t("search.submit")}
 
-                className="relative h-9 w-full justify-start rounded-lg bg-zinc-50/50 dark:bg-zinc-900/30 border-border/60 hover:bg-zinc-100/50 dark:hover:bg-zinc-800/30 text-xs font-normal text-muted-foreground shadow-none sm:pr-12 md:w-40 lg:w-64 transition-colors duration-200"
+                className="absolute left-2 top-1/2 z-10 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors"
 
               >
 
-                <Search className="mr-2 h-3.5 w-3.5 text-zinc-400" />
+                <Search className="h-3.5 w-3.5" />
 
-                <span className="hidden lg:inline-flex">{t("search.placeholderDesktop")}</span>
+              </button>
 
-                <span className="inline-flex lg:hidden">{t("search.placeholderMobile")}</span>
+              <ClearableInput
 
-                <kbd className="pointer-events-none absolute right-[0.4rem] top-[0.4rem] hidden h-5 select-none items-center gap-0.5 rounded border border-border/60 bg-zinc-100 dark:bg-zinc-800 px-1.5 font-mono text-[9px] font-medium opacity-100 sm:flex text-zinc-400">
+                value={headerKeyword}
+
+                onChange={(e) => setHeaderKeyword(e.target.value)}
+
+                placeholder={t("search.placeholder")}
+
+                clearLabel={t("common.clear")}
+
+                className="h-9 w-full rounded-lg border-border/60 bg-zinc-50/50 dark:bg-zinc-900/30 pl-8 text-xs sm:pr-12"
+
+              />
+
+              {!headerKeyword && (
+
+                <kbd className="pointer-events-none absolute right-2 top-1/2 hidden h-5 -translate-y-1/2 select-none items-center gap-0.5 rounded border border-border/60 bg-zinc-100 px-1.5 font-mono text-[9px] font-medium text-zinc-400 dark:bg-zinc-800 sm:flex">
 
                   <span>⌘</span>K
 
                 </kbd>
 
-              </Button>
+              )}
 
-            </div>
+            </form>
 
           )}
 

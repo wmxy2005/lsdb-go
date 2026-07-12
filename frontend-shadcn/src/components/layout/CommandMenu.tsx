@@ -5,7 +5,7 @@ import { getResBaseList } from "@/lib/res-lists"
 import { useAuth } from "@/hooks/use-auth"
 import { useTheme } from "@/providers/ThemeProvider"
 import { cn } from "@/lib/utils"
-import { loadItemsPageSizePreference, loadItemsSortPreference, seedItemsPageData } from "@/lib/items-page-cache"
+import { buildItemsKeywordSearch, loadItemsPageSizePreference, loadItemsSortPreference, seedItemsPageData } from "@/lib/items-page-cache"
 import { useQuery } from "@tanstack/react-query"
 import { Archive, ArrowLeftRight, ArrowRight, FileText, Gauge, Loader2, LogOut, Moon, Search, Sun, Wrench } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -65,13 +65,6 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const itemSearchSort = loadItemsSortPreference()
   const itemSearchPageSize = loadItemsPageSizePreference()
-
-  const buildItemsKeywordSearch = useCallback((keyword: string) => {
-    const params = new URLSearchParams({ keyword })
-    if (itemSearchSort) params.set("sort", itemSearchSort)
-    if (itemSearchPageSize !== 20) params.set("pageSize", String(itemSearchPageSize))
-    return `?${params.toString()}`
-  }, [itemSearchPageSize, itemSearchSort])
 
   const items: CommandItem[] = useMemo(() => [
     {
@@ -164,7 +157,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
     if (searchData?.success) seedItemsPageData(search, searchData)
     navigate(`/items${search}`)
     onOpenChange(false)
-  }, [buildItemsKeywordSearch, debouncedSearch, navigate, onOpenChange, searchData])
+  }, [debouncedSearch, navigate, onOpenChange, searchData])
 
   const selectableRows = useMemo<SelectableRow[]>(() => {
     const rows: SelectableRow[] = []
@@ -227,7 +220,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
       navigate(`/items${buildItemsKeywordSearch(search.trim())}`)
       onOpenChange(false)
     }
-  }, [buildItemsKeywordSearch, navigate, onOpenChange, search, selectableRows, selectedIndex])
+  }, [navigate, onOpenChange, search, selectableRows, selectedIndex])
 
   useEffect(() => {
     if (open) {

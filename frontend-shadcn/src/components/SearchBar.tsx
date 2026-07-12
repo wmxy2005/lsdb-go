@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
-import { loadItemsPageSizePreference, loadItemsSortPreference } from '@/lib/items-page-cache';
+import { buildItemsKeywordSearch } from '@/lib/items-page-cache';
 
 export function SearchBar({
   variant = 'desktop',
@@ -22,12 +22,7 @@ export function SearchBar({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!keyword.trim()) return;
-    const params = new URLSearchParams({ keyword: keyword.trim() });
-    const sort = loadItemsSortPreference();
-    const pageSize = loadItemsPageSizePreference();
-    if (sort) params.set('sort', sort);
-    if (pageSize !== 20) params.set('pageSize', String(pageSize));
-    navigate(`/items?${params.toString()}`);
+    navigate(`/items${buildItemsKeywordSearch(keyword.trim())}`);
     onSubmitted?.();
   };
 
