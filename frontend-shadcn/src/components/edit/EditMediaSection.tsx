@@ -18,7 +18,7 @@ function EmptyPreviewTile({ label }: { label: string }) {
 
   return (
 
-    <div className="bg-zinc-50/50 dark:bg-zinc-900/10 text-zinc-400 dark:text-zinc-500 flex h-28 items-center justify-center rounded-lg border border-dashed border-border/60 text-xs italic">
+    <div className="bg-zinc-50/50 dark:bg-zinc-900/10 text-zinc-400 dark:text-zinc-500 flex aspect-video w-full items-center justify-center rounded-lg border border-dashed border-border/60 text-xs italic">
 
       {label}
 
@@ -72,7 +72,7 @@ function ThumbnailPreviewTile({
 
     return (
 
-      <div className="group relative flex h-28 w-full items-center justify-center overflow-hidden rounded-xl border border-border/40 bg-zinc-950 shadow-sm transition-all duration-300 hover:shadow-md">
+      <div className="group relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl border border-border/40 bg-zinc-950 shadow-sm transition-all duration-300 hover:shadow-md">
 
         <PlayCircle className="size-10 text-white/70" />
 
@@ -110,7 +110,7 @@ function ThumbnailPreviewTile({
 
   return (
 
-    <div className="group relative h-28 w-full overflow-hidden rounded-xl border border-border/40 bg-muted shadow-sm transition-all duration-300 hover:shadow-md">
+    <div className="group relative aspect-video w-full overflow-hidden rounded-xl border border-border/40 bg-muted shadow-sm transition-all duration-300 hover:shadow-md">
 
       <img src={url} alt={filename} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
 
@@ -178,7 +178,7 @@ function VideoAssetPreviewTile({
 
   return (
 
-    <div className="group relative h-28 w-full overflow-hidden rounded-xl border border-border/40 bg-muted shadow-sm transition-all duration-300 hover:shadow-md">
+    <div className="group relative aspect-video w-full overflow-hidden rounded-xl border border-border/40 bg-muted shadow-sm transition-all duration-300 hover:shadow-md">
 
       <img src="/video.svg" alt="" className="h-full w-full object-contain p-4 opacity-90" />
 

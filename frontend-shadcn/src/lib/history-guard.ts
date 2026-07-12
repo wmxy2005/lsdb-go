@@ -49,7 +49,11 @@ function onPopState() {
 export function guardHistoryBack(close: () => void): () => void {
   const frame: GuardFrame = { close, closedByBack: false };
   stack.push(frame);
-  window.history.pushState({ __historyGuard: true }, '');
+  // Preserve React Router's history state (usr/key/idx) on the throwaway entry and
+  // just add our marker. Otherwise the entry has no `key`, so backing onto it makes
+  // React Router report location.key as "default" — a spurious navigation that
+  // reloads pages keyed on location.key (e.g. the items list) when an overlay closes.
+  window.history.pushState({ ...window.history.state, __historyGuard: true }, '');
   if (!listening) {
     window.addEventListener('popstate', onPopState);
     listening = true;

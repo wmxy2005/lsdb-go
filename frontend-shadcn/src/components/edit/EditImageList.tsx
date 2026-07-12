@@ -216,7 +216,7 @@ export function EditImageList({
             <div
               className={cn(
                 'grid grid-cols-2 gap-3 sm:grid-cols-3',
-                isMaximized && 'lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6',
+                isMaximized && 'lg:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-8',
               )}
             >
               {imgList.map((img, index) => {

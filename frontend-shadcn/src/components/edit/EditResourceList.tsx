@@ -29,6 +29,7 @@ export function EditResourceList({
   category,
   subcategory,
   name,
+  isMaximized,
 }: {
   files: FileOption[];
   onDelete: (filename: string) => void;
@@ -37,6 +38,7 @@ export function EditResourceList({
   category: string;
   subcategory: string;
   name: string;
+  isMaximized?: boolean;
 }) {
   const { t } = useTranslation();
   const { openMediaPreview } = useMediaPreview();
@@ -131,7 +133,12 @@ export function EditResourceList({
       onDrop={handleDrop}
     >
       {files.length > 0 ? (
-        <div className="space-y-2 max-h-[280px] overflow-y-auto pr-1">
+        <div
+          className={cn(
+            'space-y-2 max-h-[280px] overflow-y-auto pr-1',
+            isMaximized && 'grid md:grid-cols-2 gap-2 space-y-0 xl:grid-cols-3',
+          )}
+        >
           {files.map((f) => {
             const previewKind = getPreviewKind(f);
             return (

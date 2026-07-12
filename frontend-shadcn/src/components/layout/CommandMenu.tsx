@@ -294,7 +294,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
           />
         </div>
 
-        <div className="max-h-[320px] overflow-y-auto p-2 space-y-3">
+        <div className="max-h-[360px] overflow-y-auto p-2 space-y-3">
           {showArchiveSection && (
             <div className="space-y-1">
               <div className="px-3 py-1.5 text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">

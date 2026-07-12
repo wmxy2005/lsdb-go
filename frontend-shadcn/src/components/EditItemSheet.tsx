@@ -180,12 +180,28 @@ export function EditItemSheet({
 
   // Browser Back closes the sheet instead of navigating away. Nested overlays
   // (image/video preview) register their own guard on top of this one, so Back
-  // closes them first and only closes the sheet once they're gone. Keyed on the
-  // `open` transition (not a mount) to stay clear of StrictMode's effect replay.
+  // closes them first and only closes the sheet once they're gone.
+  //
+  // onOpenChange is read via a ref so a new callback identity on each parent
+  // render can't re-run this effect — re-running it while a preview is open would
+  // re-push the sheet's guard above the preview's, making Back close the sheet.
+  //
+  // Guard activation is also deferred one render past `open` becoming true (via
+  // `guardActive`) so guardHistoryBack's history push/pop never runs during React
+  // StrictMode's mount-time effect double-invoke. Callers that mount this
+  // already-open (the items page) would otherwise churn the history stack on
+  // mount and leave Back unable to close the panel; deferring to a post-mount
+  // transition matches always-mounted callers and keeps a single clean push.
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
+  const [guardActive, setGuardActive] = useState(false);
   useEffect(() => {
-    if (!open) return;
-    return guardHistoryBack(() => onOpenChange(false));
-  }, [open, onOpenChange]);
+    setGuardActive(open);
+  }, [open]);
+  useEffect(() => {
+    if (!guardActive) return;
+    return guardHistoryBack(() => onOpenChangeRef.current(false));
+  }, [guardActive]);
 
   // Populate the form from the loaded item (or clear it when creating a new
   // one). Exposed as a callback so the Reset button can re-read the current
@@ -487,8 +503,13 @@ export function EditItemSheet({
           onVideoPreviewChange={setVideoPreview}
         >
           <SheetHeader className="shrink-0 space-y-1 border-b border-border/40 px-6 py-5 pr-24 text-left relative bg-zinc-50/50 dark:bg-zinc-900/10">
-            <SheetTitle className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-              {isNew ? t("edit.sheet.titleNew") : t("edit.sheet.titleEdit")}
+            <SheetTitle className="flex items-center gap-2 text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+              <span>{isNew ? t("edit.sheet.titleNew") : t("edit.sheet.titleEdit")}</span>
+              {!isNew && (
+                <span className="font-mono text-sm font-normal text-muted-foreground">
+                  #{activeItemId}
+                </span>
+              )}
             </SheetTitle>
             <SheetDescription className="text-xs text-muted-foreground">
               {t("edit.sheet.description")}
@@ -513,7 +534,12 @@ export function EditItemSheet({
             ) : (
               <div className="space-y-6">
                 <EditSection title={t("edit.section.storagePath")}>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div
+                    className={cn(
+                      "grid grid-cols-1 gap-4 sm:grid-cols-2",
+                      isMaximized && "lg:grid-cols-4",
+                    )}
+                  >
                     <div className="space-y-1.5">
                       <Label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
                         {t("edit.field.base")}
@@ -695,6 +721,7 @@ export function EditItemSheet({
                       category={resCategory}
                       subcategory={resSubcategory}
                       name={resName}
+                      isMaximized={isMaximized}
                     />
                   </EditSection>
                 )}
@@ -709,19 +736,23 @@ export function EditItemSheet({
                   variant="ghost"
                   onClick={handleReset}
                   disabled={saving || showLoading || deleting}
+                  title={t("edit.reset")}
+                  aria-label={t("edit.reset")}
                   className="h-9 rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors flex items-center gap-2"
                 >
                   <RotateCcw className="size-3.5" />
-                  {t("edit.reset")}
+                  <span className="hidden sm:inline">{t("edit.reset")}</span>
                 </Button>
                 <Button
                   variant="ghost"
                   onClick={() => setConfirmDeleteOpen(true)}
                   disabled={saving || showLoading || deleting}
+                  title={t("edit.delete")}
+                  aria-label={t("edit.delete")}
                   className="h-9 rounded-lg text-xs font-semibold text-destructive hover:text-destructive hover:bg-destructive/10 transition-colors flex items-center gap-2"
                 >
                   <Trash2 className="size-3.5" />
-                  {t("edit.delete")}
+                  <span className="hidden sm:inline">{t("edit.delete")}</span>
                 </Button>
               </div>
             ) : (

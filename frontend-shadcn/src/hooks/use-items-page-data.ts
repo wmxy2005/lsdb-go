@@ -27,6 +27,14 @@ export function useItemsPageData(
   routerSearch: string,
 ) {
   const navigationType = useNavigationType();
+  // Read the nav type via a ref so it decides restore-vs-fetch without being an
+  // effect dependency: transient overlays (image/video preview, the edit sheet)
+  // dismiss via the browser history guard, which fires a same-URL popstate that
+  // flips navigationType to 'POP'. That must NOT re-run the fetch/restore effect
+  // (it would needlessly reload/scroll the list) — only real navigations, which
+  // also change location.key/routerSearch, should.
+  const navigationTypeRef = useRef(navigationType);
+  navigationTypeRef.current = navigationType;
   const isPopNavigationRef = useRef(false);
 
   const [data, setData] = useState<ApiResult<PageInfo> | undefined>();
@@ -59,7 +67,7 @@ export function useItemsPageData(
     const fromPopState = isPopNavigationRef.current;
     isPopNavigationRef.current = false;
 
-    const restore = computeShouldRestoreCache(fromPopState, navigationType);
+    const restore = computeShouldRestoreCache(fromPopState, navigationTypeRef.current);
     setShouldRestoreCache(restore);
 
     if (restore) {
@@ -114,7 +122,7 @@ export function useItemsPageData(
     return () => {
       cancelled = true;
     };
-  }, [location.key, routerSearch, navigationType, urlParams]);
+  }, [location.key, routerSearch, urlParams]);
 
   const refetch = useCallback(async () => {
     setIsLoading(true);

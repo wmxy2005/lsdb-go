@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { resolveBaseColor, resolveTagColor, resolveTagUrl } from '@/lib/resource-url';
 import { motion } from 'framer-motion';
-import { Calendar, Heart, Loader2 } from 'lucide-react';
+import { Calendar, Heart, Loader2, Pencil } from 'lucide-react';
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
@@ -17,10 +17,12 @@ function ItemListRowComponent({
   item,
   index = 0,
   onFaviChange,
+  onEdit,
 }: {
   item: ItemInfo;
   index?: number;
   onFaviChange?: (itemId: number, isFavi: boolean) => void;
+  onEdit?: (itemId: number) => void;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -141,15 +143,35 @@ function ItemListRowComponent({
                   |
                 </span>
               )}
-              {item.name && (
-                <button
-                  type="button"
-                  className="min-w-0 max-w-[8rem] cursor-pointer truncate text-left font-mono transition-colors hover:text-foreground sm:max-w-[10rem] lg:max-w-[13rem]"
-                  title={item.name}
-                  onClick={handleCopyName}
-                >
-                  {item.name}
-                </button>
+              {(item.name || onEdit) && (
+                <span className="group/name flex min-w-0 items-center gap-0.5">
+                  {item.name && (
+                    <button
+                      type="button"
+                      className="min-w-0 max-w-[8rem] cursor-pointer truncate text-left font-mono transition-colors hover:text-foreground sm:max-w-[10rem] lg:max-w-[13rem]"
+                      title={item.name}
+                      onClick={handleCopyName}
+                    >
+                      {item.name}
+                    </button>
+                  )}
+                  {onEdit && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-6 w-6 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:bg-primary/5 hover:text-primary group-hover/name:opacity-100 focus-visible:opacity-100"
+                      title={t('action.edit')}
+                      aria-label={t('action.edit')}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (item.id) onEdit(item.id);
+                      }}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                </span>
               )}
               {wideTags.length > 0 && (
                 <div className="hidden min-w-0 flex-wrap items-center gap-1.5 md:flex">{renderTags(wideTags)}</div>

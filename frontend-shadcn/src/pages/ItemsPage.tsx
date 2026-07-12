@@ -367,7 +367,7 @@ export default function ItemsPage() {
   );
   const { resBaseList, resTypeList } = useResLists();
   const groupedResBases = useMemo(() => getGroupedResBases(resBaseList), [resBaseList]);
-  const [createOpen, setCreateOpen] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
 
   // Date filters are controlled (custom locale-aware picker); seed from the URL
   // and resync whenever navigation changes them.
@@ -421,6 +421,8 @@ export default function ItemsPage() {
     },
     [persistPageData],
   );
+
+  const openEdit = useCallback((id: number) => setEditingId(id), []);
 
   if (isError || (data && !data.success)) {
     return <ErrorState onRetry={() => refetch()} />;
@@ -779,13 +781,13 @@ export default function ItemsPage() {
       ) : viewMode === 'list' ? (
         <div className="flex flex-col gap-2">
           {pageInfo.list.map((item, i) => (
-            <ItemListRow key={item.id} item={item} index={i} onFaviChange={handleFaviChange} />
+            <ItemListRow key={item.id} item={item} index={i} onFaviChange={handleFaviChange} onEdit={openEdit} />
           ))}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
           {pageInfo.list.map((item, i) => (
-            <ItemCard key={item.id} item={item} index={i} onFaviChange={handleFaviChange} />
+            <ItemCard key={item.id} item={item} index={i} onFaviChange={handleFaviChange} onEdit={openEdit} />
           ))}
         </div>
       )}
@@ -808,7 +810,7 @@ export default function ItemsPage() {
         <Button
           type="button"
           size="icon"
-          onClick={() => setCreateOpen(true)}
+          onClick={() => setEditingId(0)}
           className="fixed right-5 bottom-20 z-50 size-11 rounded-full shadow-lg shadow-primary/25 transition-all duration-200 hover:shadow-xl active:scale-95 md:right-8 md:bottom-24"
           title={t('items.addNew')}
           aria-label={t('items.addNew')}
@@ -818,9 +820,17 @@ export default function ItemsPage() {
         document.body,
       )}
 
-      {createOpen && (
+      {editingId !== null && (
         <Suspense fallback={null}>
-          <EditItemSheet itemId={0} open={createOpen} onOpenChange={setCreateOpen} onSaved={() => refetch()} />
+          <EditItemSheet
+            itemId={editingId}
+            open
+            onOpenChange={(o) => {
+              if (!o) setEditingId(null);
+            }}
+            onSaved={() => refetch()}
+            onDeleted={() => refetch()}
+          />
         </Suspense>
       )}
     </div>
