@@ -198,6 +198,8 @@
     }
   },
   "itemDetail": {
+    "notFoundTitle": "资料未找到",
+    "notFoundDescription": "该档案不存在或已被删除。",
     "section": {
       "description": "档案详情描述",
       "trailer": "预告视频 / 演示",
@@ -579,5 +581,11 @@
       "receivedClipboardImage": "收到来自 {{name}} 的剪贴板图片",
       "receivedFile": "收到来自 {{name}} 的文件：{{file}}"
     }
+  },
+  "notFound": {
+    "title": "页面未找到",
+    "description": "您访问的页面不存在。",
+    "redirecting": "{{seconds}} 秒后自动跳转到首页…",
+    "backHome": "返回首页"
   }
 }

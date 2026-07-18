@@ -14,6 +14,7 @@ const RolePage = lazy(() => import('@/pages/RolePage'));
 const SpeedTestPage = lazy(() => import('@/pages/SpeedTestPage'));
 const ToolPage = lazy(() => import('@/pages/ToolPage'));
 const TransferPage = lazy(() => import('@/pages/TransferPage'));
+const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 
 export const router = createBrowserRouter([
   {
@@ -31,6 +32,7 @@ export const router = createBrowserRouter([
           { path: 'items', element: <ProtectedRoute><ItemsPage /></ProtectedRoute> },
           { path: 'items/role/:id', element: <ProtectedRoute><RolePage /></ProtectedRoute> },
           { path: 'items/:itemId', element: <ProtectedRoute><ItemDetailPage /></ProtectedRoute> },
+          { path: '*', element: <NotFoundPage /> },
         ],
       },
     ],

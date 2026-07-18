@@ -6,7 +6,9 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 
 import { Button } from "@/components/ui/button"
 
-import { ClearableInput } from "@/components/ui/clearable-input"
+import { Input } from "@/components/ui/input"
+
+import { cn } from "@/lib/utils"
 
 import {
 
@@ -32,9 +34,9 @@ import { usePageBreadcrumbLabel } from "@/hooks/use-page-title-context"
 
 import { Logo } from "@/components/Logo"
 
-import { ChevronDown, KeyRound, LogOut, Search } from "lucide-react"
+import { ChevronDown, KeyRound, LogOut, Search, X } from "lucide-react"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
 import { useTranslation } from "react-i18next"
 
@@ -66,6 +68,12 @@ export function SiteHeader() {
 
   const [headerKeyword, setHeaderKeyword] = useState("")
 
+  const [headerSearchFocused, setHeaderSearchFocused] = useState(false)
+
+  const headerInputRef = useRef<HTMLInputElement>(null)
+
+  const headerSearchActive = headerSearchFocused || headerKeyword.length > 0
+
 
 
   const handleHeaderSearch = (e: React.FormEvent) => {
@@ -77,6 +85,14 @@ export function SiteHeader() {
     if (kw) navigate(`/items${buildItemsKeywordSearch(kw)}`)
 
     else setCommandMenuOpen(true)
+
+  }
+
+  const handleHeaderClear = () => {
+
+    setHeaderKeyword("")
+
+    headerInputRef.current?.focus()
 
   }
 
@@ -299,35 +315,121 @@ export function SiteHeader() {
 
             <form onSubmit={handleHeaderSearch} role="search" className="relative w-full max-w-sm md:w-40 lg:w-64">
 
-              <button
+              <div
 
-                type="submit"
+                className={cn(
 
-                aria-label={t("search.submit")}
+                  "absolute top-1/2 z-10 flex -translate-y-1/2 items-center gap-1 transition-all duration-200",
 
-                className="absolute left-2 top-1/2 z-10 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors"
+                  headerSearchActive
+
+                    ? "left-full translate-x-[calc(-100%-0.25rem)]"
+
+                    : "left-1 translate-x-0",
+
+                )}
 
               >
 
-                <Search className="h-3.5 w-3.5" />
+                {headerKeyword && (
 
-              </button>
+                  <button
 
-              <ClearableInput
+                    type="button"
+
+                    tabIndex={-1}
+
+                    aria-label={t("common.clear")}
+
+                    onMouseDown={(e) => e.preventDefault()}
+
+                    onClick={handleHeaderClear}
+
+                    className="flex size-5 items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+
+                  >
+
+                    <X className="size-3.5" />
+
+                  </button>
+
+                )}
+
+                <button
+
+                  type="submit"
+
+                  aria-label={t("search.submit")}
+
+                  onMouseDown={(e) => e.preventDefault()}
+
+                  className={cn(
+
+                    "flex h-7 items-center overflow-hidden rounded-md text-zinc-400 transition-all duration-200 hover:bg-zinc-200/70 hover:text-zinc-700 dark:hover:bg-zinc-700/70 dark:hover:text-zinc-100",
+
+                    headerSearchActive ? "gap-1 px-2 text-xs" : "gap-0 px-[7px]",
+
+                  )}
+
+                >
+
+                  <Search className="h-3.5 w-3.5 shrink-0" />
+
+                  <span
+
+                    className={cn(
+
+                      "overflow-hidden whitespace-nowrap transition-all duration-200",
+
+                      headerSearchActive ? "max-w-16 opacity-100" : "max-w-0 opacity-0",
+
+                    )}
+
+                  >
+
+                    {t("search.submit")}
+
+                  </span>
+
+                </button>
+
+              </div>
+
+              <Input
+
+                ref={headerInputRef}
 
                 value={headerKeyword}
 
                 onChange={(e) => setHeaderKeyword(e.target.value)}
 
+                onFocus={() => setHeaderSearchFocused(true)}
+
+                onBlur={() => setHeaderSearchFocused(false)}
+
                 placeholder={t("search.placeholder")}
 
-                clearLabel={t("common.clear")}
+                className={cn(
 
-                className="h-9 w-full rounded-lg border-border/60 bg-zinc-50/50 dark:bg-zinc-900/30 pl-8 text-xs sm:pr-12"
+                  "h-9 w-full rounded-lg border-border/60 bg-zinc-50/50 dark:bg-zinc-900/30 text-xs transition-[padding] duration-200",
+
+                  headerSearchActive ? "pl-3" : "pl-9",
+
+                  headerKeyword
+
+                    ? "pr-24"
+
+                    : headerSearchFocused
+
+                      ? "pr-20"
+
+                      : "sm:pr-12",
+
+                )}
 
               />
 
-              {!headerKeyword && (
+              {!headerKeyword && !headerSearchFocused && (
 
                 <kbd className="pointer-events-none absolute right-2 top-1/2 hidden h-5 -translate-y-1/2 select-none items-center gap-0.5 rounded border border-border/60 bg-zinc-100 px-1.5 font-mono text-[9px] font-medium text-zinc-400 dark:bg-zinc-800 sm:flex">
 

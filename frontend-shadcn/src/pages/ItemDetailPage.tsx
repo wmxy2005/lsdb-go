@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { usePageTitle } from "@/hooks/use-page-title-context";
+import { useAuth } from "@/hooks/use-auth";
 import { getItemsScrollContainer } from "@/lib/items-page-cache";
 import { PHOTOSWIPE_DETAIL_OPTIONS, attachPreviewHistory } from "@/lib/photoswipe";
 import { resolveBaseColor, resolveTagColor, resolveTagUrl, resolveUrl } from "@/lib/resource-url";
@@ -74,6 +75,7 @@ export default function ItemDetailPage() {
   const { t } = useTranslation();
   const { itemId } = useParams();
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
   const id = Number(itemId);
   const [isFavi, setIsFavi] = useState<boolean | null>(null);
   const [editOpen, setEditOpen] = useState(false);
@@ -244,6 +246,16 @@ export default function ItemDetailPage() {
   }
 
   if (isError || !data?.success || !item) {
+    if (isAuthenticated) {
+      return (
+        <ErrorState
+          title={t("itemDetail.notFoundTitle")}
+          description={t("itemDetail.notFoundDescription")}
+          showLogin={false}
+          onRetry={() => refetch()}
+        />
+      );
+    }
     return <ErrorState onRetry={() => refetch()} />;
   }
 

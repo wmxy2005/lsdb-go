@@ -87,7 +87,7 @@ function SpeedGaugeInner({
         })}
         {majorTicks.map((tick) => {
           const angle = startAngle - (sweep * tick) / 5;
-          const point = polarToCartesian(centerX, centerY, radius - 54, angle);
+          const point = polarToCartesian(centerX, centerY, radius - 46, angle);
           const label = formatGaugeTick(Math.round((max * tick) / 5));
           return (
             <text

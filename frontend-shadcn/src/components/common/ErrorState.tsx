@@ -7,10 +7,12 @@ export function ErrorState({
   title,
   description,
   onRetry,
+  showLogin = true,
 }: {
   title?: string;
   description?: string;
   onRetry?: () => void;
+  showLogin?: boolean;
 }) {
   const { t } = useTranslation();
 
@@ -20,7 +22,7 @@ export function ErrorState({
       <h3 className="text-lg font-semibold tracking-tight">{title ?? t('common.error.defaultTitle')}</h3>
       <p className="text-muted-foreground max-w-sm text-sm">{description ?? t('common.error.defaultDescription')}</p>
       <div className="flex gap-2">
-        <Button asChild><Link to="/login">{t('common.goLogin')}</Link></Button>
+        {showLogin && <Button asChild><Link to="/login">{t('common.goLogin')}</Link></Button>}
         {onRetry && <Button variant="outline" onClick={onRetry}>{t('common.retry')}</Button>}
       </div>
     </div>

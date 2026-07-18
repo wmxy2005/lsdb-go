@@ -198,6 +198,8 @@
     }
   },
   "itemDetail": {
+    "notFoundTitle": "Archive not found",
+    "notFoundDescription": "This archive does not exist or has been deleted.",
     "section": {
       "description": "Description",
       "trailer": "Trailer / Demo",
@@ -597,5 +599,11 @@
       "receivedClipboardImage": "Clipboard image from {{name}}",
       "receivedFile": "File from {{name}}: {{file}}"
     }
+  },
+  "notFound": {
+    "title": "Page Not Found",
+    "description": "The page you visited does not exist.",
+    "redirecting": "Redirecting to home in {{seconds}}s…",
+    "backHome": "Back to Home"
   }
 }

@@ -98,7 +98,7 @@ export default function SpeedTestPage() {
   usePageTitle(t('breadcrumb.speedTest'));
   const [phase, setPhase] = useState<TestPhase>('idle');
   const [activeRound, setActiveRound] = useState(0);
-  const [testBytes, setTestBytes] = useState(TEST_SIZE_OPTIONS[1].value);
+  const [testBytes, setTestBytes] = useState(TEST_SIZE_OPTIONS[0].value);
   const [progress, setProgress] = useState(0);
   const [displayMetric, setDisplayMetric] = useState<MetricKey>('download');
   const [liveValues, setLiveValues] = useState({
@@ -690,27 +690,31 @@ export default function SpeedTestPage() {
               {history.length ? (
                 history.slice(0, 5).map((item) => (
                   <div className="speed-recent-row" key={item.key}>
-                    <Wifi className="speed-result-wifi size-[18px]" />
-                    <span className="speed-recent-time">{item.time}</span>
-                    <span className="speed-recent-metric speed-blue">
-                      <ArrowDown className="size-3.5" />
-                      <strong>{formatNumber(item.downloadMbps)}</strong>
-                      <small>{t('speedTest.unit.mbps')}</small>
+                    <span className="speed-recent-head">
+                      <Wifi className="speed-result-wifi size-4" />
+                      <span className="speed-recent-time">{item.time}</span>
                     </span>
-                    <span className="speed-recent-metric speed-purple">
-                      <ArrowUp className="size-3.5" />
-                      <strong>{formatNumber(item.uploadMbps)}</strong>
-                      <small>{t('speedTest.unit.mbps')}</small>
-                    </span>
-                    <span className="speed-recent-metric speed-cyan">
-                      <Gauge className="size-3.5" />
-                      <strong>{formatNumber(item.latencyMs, 1)}</strong>
-                      <small>{t('speedTest.unit.ms')}</small>
-                    </span>
-                    <span className="speed-recent-metric speed-orange">
-                      <GitBranch className="size-3.5" />
-                      <strong>{formatNumber(item.jitterMs, 1)}</strong>
-                      <small>{t('speedTest.unit.ms')}</small>
+                    <span className="speed-recent-metrics">
+                      <span className="speed-recent-metric speed-blue">
+                        <ArrowDown className="size-3.5" />
+                        <strong>{formatNumber(item.downloadMbps)}</strong>
+                        <small>{t('speedTest.unit.mbps')}</small>
+                      </span>
+                      <span className="speed-recent-metric speed-purple">
+                        <ArrowUp className="size-3.5" />
+                        <strong>{formatNumber(item.uploadMbps)}</strong>
+                        <small>{t('speedTest.unit.mbps')}</small>
+                      </span>
+                      <span className="speed-recent-metric speed-cyan">
+                        <Gauge className="size-3.5" />
+                        <strong>{formatNumber(item.latencyMs, 1)}</strong>
+                        <small>{t('speedTest.unit.ms')}</small>
+                      </span>
+                      <span className="speed-recent-metric speed-orange">
+                        <GitBranch className="size-3.5" />
+                        <strong>{formatNumber(item.jitterMs, 1)}</strong>
+                        <small>{t('speedTest.unit.ms')}</small>
+                      </span>
                     </span>
                   </div>
                 ))
