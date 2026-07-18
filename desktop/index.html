@@ -11,7 +11,22 @@
         <div class="hero-copy">
           <p class="eyebrow">LSDB</p>
           <h1>服务器控制台</h1>
-          <p class="subtitle">管理本机后端服务、运行日志和环境配置。</p>
+          <div class="path-row hero-url-row">
+            <p class="path" id="site-url">正在读取站点地址...</p>
+            <button class="icon-button" id="open-site-button" type="button" aria-label="在浏览器打开站点" title="在浏览器打开站点">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M14 4h6v6" />
+                <path d="M20 4 11 13" />
+                <path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5" />
+              </svg>
+            </button>
+            <button class="icon-button" id="copy-url-button" type="button" aria-label="复制站点地址" title="复制站点地址">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="8" y="8" width="11" height="11" rx="2" />
+                <path d="M5 15V5h10" />
+              </svg>
+            </button>
+          </div>
         </div>
         <div class="status-card" id="status">
           <div class="status-line">

@@ -56,6 +56,7 @@ struct ServerStatus {
     running: bool,
     pid: Option<u32>,
     server_path: String,
+    url: String,
     started_at_ms: Option<u128>,
 }
 
@@ -177,14 +178,13 @@ fn env_path() -> Result<PathBuf, String> {
     Ok(server_dir()?.join(".env"))
 }
 
-fn env_bool_enabled(target_key: &str) -> Result<bool, String> {
-    let path = env_path()?;
+fn env_value(target_key: &str) -> Option<String> {
+    let path = env_path().ok()?;
     if !path.exists() {
-        return Ok(false);
+        return None;
     }
 
-    let content = fs::read_to_string(&path)
-        .map_err(|error| format!("无法读取 {}: {error}", path.display()))?;
+    let content = fs::read_to_string(&path).ok()?;
 
     for raw_line in content.lines() {
         let line = raw_line.trim();
@@ -197,12 +197,37 @@ fn env_bool_enabled(target_key: &str) -> Result<bool, String> {
         };
 
         if key.trim() == target_key {
-            let value = value.trim().trim_matches(['"', '\'']);
-            return Ok(value.eq_ignore_ascii_case("true"));
+            return Some(value.trim().trim_matches(['"', '\'']).to_string());
         }
     }
 
-    Ok(false)
+    None
+}
+
+fn env_bool_enabled(target_key: &str) -> Result<bool, String> {
+    Ok(env_value(target_key)
+        .map(|value| value.eq_ignore_ascii_case("true"))
+        .unwrap_or(false))
+}
+
+fn site_url() -> String {
+    let addr = env_value("LSDB_ADDR").unwrap_or_default();
+    let addr = addr.trim();
+    let (host, port) = match addr.rsplit_once(':') {
+        Some((host, port)) => (host.trim(), port.trim()),
+        None if !addr.is_empty() => ("", addr),
+        None => ("", "8080"),
+    };
+    let port = if port.is_empty() { "8080" } else { port };
+    let host = match host {
+        "" | "0.0.0.0" | "[::]" | "::" => "localhost",
+        other => other,
+    };
+    if port == "80" {
+        format!("http://{host}")
+    } else {
+        format!("http://{host}:{port}")
+    }
 }
 
 fn auto_run_server_enabled() -> Result<bool, String> {
@@ -245,6 +270,7 @@ fn status(manager: &ServerManager) -> Result<ServerStatus, String> {
         running: pid.is_some(),
         pid,
         server_path: server_path()?.display().to_string(),
+        url: site_url(),
         started_at_ms,
     })
 }
@@ -450,6 +476,19 @@ fn write_env(content: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_site() -> Result<(), String> {
+    let url = site_url();
+    let mut command = Command::new("cmd");
+    command.args(["/C", "start", "", &url]);
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
+    command
+        .spawn()
+        .map_err(|error| format!("无法打开站点: {error}"))?;
+    Ok(())
+}
+
+#[tauri::command]
 fn get_log_history(history: State<'_, LogHistory>) -> Result<Vec<LogPayload>, String> {
     let history = history
         .0
@@ -515,6 +554,7 @@ pub fn run() {
             restart_server,
             read_env,
             write_env,
+            open_site,
             get_log_history,
             frontend_ready
         ])

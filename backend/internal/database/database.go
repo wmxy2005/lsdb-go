@@ -1,6 +1,7 @@
 package database
 
 import (
+	"fmt"
 	"runtime"
 	"strings"
 	"time"
@@ -70,7 +71,24 @@ func isInMemory(path string) bool {
 		strings.Contains(strings.ToLower(path), "mode=memory")
 }
 
+// schemaVersion marks the schema/migration state persisted in the SQLite
+// database header via PRAGMA user_version. When a database already reports this
+// version, Migrate skips all schema inspection (AutoMigrate + the FTS/legacy
+// steps) — the single biggest repeated startup cost.
+//
+// IMPORTANT: bump this by 1 whenever the models passed to AutoMigrate, the
+// itemsFTSDDL, or ensureLegacyTimestampColumns change — otherwise the new
+// migration will be skipped on databases already stamped with the old version.
+const schemaVersion = 1
+
 func Migrate(db *gorm.DB) error {
+	current, err := userVersion(db)
+	if err != nil {
+		return err
+	}
+	if current == schemaVersion {
+		return nil // schema already current; skip all migration inspection
+	}
 	if err := ensureLegacyTimestampColumns(db); err != nil {
 		return err
 	}
@@ -83,7 +101,26 @@ func Migrate(db *gorm.DB) error {
 	); err != nil {
 		return err
 	}
-	return MigrateItemsFTS(db)
+	if err := MigrateItemsFTS(db); err != nil {
+		return err
+	}
+	return setUserVersion(db, schemaVersion)
+}
+
+// userVersion reads the SQLite PRAGMA user_version (0 on a database that has
+// never been stamped). It is stored in the file header, so any pooled
+// connection observes the same value.
+func userVersion(db *gorm.DB) (int, error) {
+	var v int
+	err := db.Raw("PRAGMA user_version").Scan(&v).Error
+	return v, err
+}
+
+// setUserVersion stamps the schema version into the database header. v is an
+// internal constant (not user input); PRAGMA does not accept bind parameters,
+// so it is interpolated directly.
+func setUserVersion(db *gorm.DB, v int) error {
+	return db.Exec(fmt.Sprintf("PRAGMA user_version = %d", v)).Error
 }
 
 // ensureLegacyTimestampColumns adds created_at/updated_at to tables that predate

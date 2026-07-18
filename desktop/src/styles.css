@@ -325,6 +325,10 @@ h1 {
   font-size: 14px;
 }
 
+.hero-url-row .path {
+  font-size: 16px;
+}
+
 .path-row {
   min-width: 0;
   gap: 4px;

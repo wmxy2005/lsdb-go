@@ -6,6 +6,7 @@ type ServerStatus = {
   running: boolean;
   pid: number | null;
   serverPath: string;
+  url: string;
   startedAtMs?: number | null;
 };
 
@@ -27,6 +28,7 @@ const statusElement = byId<HTMLDivElement>("status");
 const statusText = byId<HTMLSpanElement>("status-text");
 const statusDetail = byId<HTMLParagraphElement>("status-detail");
 const serverPath = byId<HTMLParagraphElement>("server-path");
+const siteUrl = byId<HTMLParagraphElement>("site-url");
 const logs = byId<HTMLPreElement>("logs");
 const editor = byId<HTMLTextAreaElement>("env-editor");
 const message = byId<HTMLElement>("message");
@@ -34,6 +36,8 @@ const startButton = byId<HTMLButtonElement>("start-button");
 const stopButton = byId<HTMLButtonElement>("stop-button");
 const restartButton = byId<HTMLButtonElement>("restart-button");
 const copyPathButton = byId<HTMLButtonElement>("copy-path-button");
+const openSiteButton = byId<HTMLButtonElement>("open-site-button");
+const copyUrlButton = byId<HTMLButtonElement>("copy-url-button");
 const themeButtons = document.querySelectorAll<HTMLButtonElement>(".theme-option");
 
 let running = false;
@@ -123,8 +127,10 @@ function applyStatus(status: ServerStatus) {
     : "已停止";
   updateStatusDetail();
   serverPath.textContent = status.serverPath;
+  siteUrl.textContent = status.url;
   startButton.disabled = running;
   stopButton.disabled = !running;
+  openSiteButton.disabled = !running;
 }
 
 async function refreshStatus() {
@@ -163,6 +169,27 @@ copyPathButton.addEventListener("click", async () => {
     showMessage("服务路径已复制。");
   } catch (error) {
     showMessage(`复制服务路径失败：${String(error)}`, true);
+  }
+});
+openSiteButton.addEventListener("click", async () => {
+  try {
+    await invoke("open_site");
+  } catch (error) {
+    showMessage(`打开站点失败：${String(error)}`, true);
+  }
+});
+copyUrlButton.addEventListener("click", async () => {
+  const url = siteUrl.textContent?.trim() ?? "";
+  if (!url || url === "正在读取站点地址...") {
+    showMessage("站点地址尚未加载。", true);
+    return;
+  }
+
+  try {
+    await navigator.clipboard.writeText(url);
+    showMessage("站点地址已复制。");
+  } catch (error) {
+    showMessage(`复制站点地址失败：${String(error)}`, true);
   }
 });
 themeButtons.forEach((button) => {

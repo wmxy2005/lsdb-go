@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/gin-contrib/gzip"
 	"github.com/gin-gonic/gin"
@@ -26,11 +27,15 @@ type Server struct {
 }
 
 func New() (*Server, error) {
+	start := time.Now()
 	cfg := config.Load()
+	t := time.Now()
 	db, err := database.Open(cfg.DBPath)
 	if err != nil {
 		return nil, err
 	}
+	log.Printf("db open: %s", time.Since(t))
+	t = time.Now()
 	if err := database.Migrate(db); err != nil {
 		sqlDB, _ := db.DB()
 		if sqlDB != nil {
@@ -38,6 +43,7 @@ func New() (*Server, error) {
 		}
 		return nil, err
 	}
+	log.Printf("db migrate: %s", time.Since(t))
 
 	userRepo := repository.NewUserRepository(db)
 	itemRepo := repository.NewItemRepository(db)
@@ -140,6 +146,7 @@ func New() (*Server, error) {
 
 	registerFrontend(r, cfg.FrontendDist)
 
+	log.Printf("app initialized in %s", time.Since(start))
 	return &Server{DB: db, Router: r, cfg: cfg}, nil
 }
 
