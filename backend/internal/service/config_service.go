@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"lsdb-go/backend/internal/config"
 	"lsdb-go/backend/internal/repository"
 )
 
@@ -22,40 +23,62 @@ const (
 	settingKeyResType = "res_type_list"
 )
 
-// ResListsConfig is served as-is to the client. RawMessage keeps the stored JSON
-// opaque — the server never needs to understand the per-item shape.
-type ResListsConfig struct {
+// ClientConfig is the single DTO served at GET /api/config — it lists every
+// config value exposed to the frontend, whether DB-backed (res lists) or
+// env-backed (cmdSkipAuth). Add a new exposed field here and set it in Get().
+type ClientConfig struct {
 	ResBaseList json.RawMessage `json:"resBaseList"`
 	ResTypeList json.RawMessage `json:"resTypeList"`
+	// CmdSkipAuth mirrors LSDB_CMD_SKIP_AUTH so the frontend can hide the
+	// tool/speedtest/transfer menus when those endpoints require authentication.
+	CmdSkipAuth bool `json:"cmdSkipAuth"`
 }
 
 type ConfigService struct {
 	settings *repository.SettingRepository
 	defaults map[string]json.RawMessage
+	cfg      config.Config
 }
 
-func NewConfigService(settings *repository.SettingRepository) *ConfigService {
+func NewConfigService(settings *repository.SettingRepository, cfg config.Config) *ConfigService {
 	defaults := map[string]json.RawMessage{}
 	if err := json.Unmarshal(defaultResListsJSON, &defaults); err != nil {
 		// The embedded file ships with the binary; a parse failure is a build-time bug.
 		panic(fmt.Sprintf("config: invalid res_lists_default.json: %v", err))
 	}
-	return &ConfigService{settings: settings, defaults: defaults}
+	return &ConfigService{settings: settings, defaults: defaults, cfg: cfg}
 }
 
-// Get returns the resource base/type lists, falling back to the embedded default
-// for any key the settings table doesn't have. The default is served read-only and
-// is never written back, so the settings table stays the source of truth.
-func (s *ConfigService) Get() (ResListsConfig, error) {
+// Get assembles the client config from both sources: DB-backed res lists
+// (falling back to the embedded default) and env-backed flags from cfg.
+func (s *ConfigService) Get() (ClientConfig, error) {
 	base, err := s.resolve(settingKeyResBase, "resBaseList")
 	if err != nil {
-		return ResListsConfig{}, err
+		return ClientConfig{}, err
 	}
 	typ, err := s.resolve(settingKeyResType, "resTypeList")
 	if err != nil {
-		return ResListsConfig{}, err
+		return ClientConfig{}, err
 	}
-	return ResListsConfig{ResBaseList: base, ResTypeList: typ}, nil
+	return ClientConfig{ResBaseList: base, ResTypeList: typ, CmdSkipAuth: s.cfg.CmdSkipAuth}, nil
+}
+
+// Save persists the DB-backed config (the res lists) via SettingRepository.Set.
+// Env-backed values like cmdSkipAuth are immutable at runtime and are not saved.
+// No HTTP route calls this yet — it is the single home for the write path,
+// co-located with Get, for when a config-editing UI is added later.
+func (s *ConfigService) Save(resBase, resType json.RawMessage) error {
+	if len(resBase) > 0 {
+		if err := s.settings.Set(settingKeyResBase, string(resBase)); err != nil {
+			return err
+		}
+	}
+	if len(resType) > 0 {
+		if err := s.settings.Set(settingKeyResType, string(resType)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // resolve returns the JSON stored under key, or the embedded default identified by

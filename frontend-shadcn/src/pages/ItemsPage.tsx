@@ -15,7 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { DatePicker } from '@/components/ui/date-picker';
 import { CONFIG } from '@/constants';
-import { useResLists, type ResBaseItem as ResBaseListItem } from '@/lib/res-lists';
+import { useResLists, type ResBaseItem as ResBaseListItem } from '@/lib/config-store';
 import { useItemsListScroll } from '@/hooks/use-items-list-scroll';
 import { useItemsPageData } from '@/hooks/use-items-page-data';
 import { usePageTitle } from '@/hooks/use-page-title-context';

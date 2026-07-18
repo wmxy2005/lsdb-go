@@ -1,4 +1,4 @@
-import { getResBaseList, getResTypeList } from '@/lib/res-lists';
+import { getResBaseList, getResTypeList } from '@/lib/config-store';
 import type { TFunction } from 'i18next';
 
 export function resBaseLabel(t: TFunction, name: string) {

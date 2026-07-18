@@ -44,11 +44,15 @@ import { CommandMenu } from "./CommandMenu"
 
 import { buildItemsKeywordSearch } from "@/lib/items-page-cache"
 
+import { useCmdFeatureVisible } from "@/hooks/use-cmd-feature"
+
 
 
 export function SiteHeader() {
 
   const { t } = useTranslation()
+
+  const showCmdFeatures = useCmdFeatureVisible()
 
   const { isAuthenticated, user, logout } = useAuth()
 
@@ -84,15 +88,23 @@ export function SiteHeader() {
 
       { name: t("nav.items"), href: "/items" },
 
-      { name: t("nav.tools"), href: "/tool" },
+      ...(showCmdFeatures
 
-      { name: t("nav.speedTest"), href: "/speedTest" },
+        ? [
 
-      { name: t("nav.transfer"), href: "/transfer" },
+            { name: t("nav.tools"), href: "/tool" },
+
+            { name: t("nav.speedTest"), href: "/speedTest" },
+
+            { name: t("nav.transfer"), href: "/transfer" },
+
+          ]
+
+        : []),
 
     ],
 
-    [t],
+    [t, showCmdFeatures],
 
   )
 

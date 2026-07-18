@@ -1,5 +1,5 @@
 import type { ItemInfo } from '@/api/types';
-import { getResBaseList } from '@/lib/res-lists';
+import { getResBaseList } from '@/lib/config-store';
 
 export function getBaseLabel(base?: string) {
   return getResBaseList().find((b) => b.name === base)?.label ?? base ?? '';

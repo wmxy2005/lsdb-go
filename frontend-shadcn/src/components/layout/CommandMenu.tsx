@@ -1,7 +1,8 @@
 import { queryItemList } from "@/api/items"
 import type { ItemInfo } from "@/api/types"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
-import { getResBaseList } from "@/lib/res-lists"
+import { getResBaseList } from "@/lib/config-store"
+import { useCmdFeatureVisible } from "@/hooks/use-cmd-feature"
 import { useAuth } from "@/hooks/use-auth"
 import { useTheme } from "@/providers/ThemeProvider"
 import { cn } from "@/lib/utils"
@@ -59,6 +60,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
   const navigate = useNavigate()
   const { toggleTheme, theme } = useTheme()
   const { logout } = useAuth()
+  const showCmdFeatures = useCmdFeatureVisible()
   const [search, setSearch] = useState("")
   const [debouncedSearch, setDebouncedSearch] = useState("")
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -75,10 +77,11 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
       action: () => navigate("/items"),
       shortcut: "G I",
     },
+    ...(showCmdFeatures ? [
     {
       id: "tool",
       name: t("commandMenu.toolbox"),
-      category: "navigation",
+      category: "navigation" as const,
       icon: Wrench,
       action: () => navigate("/tool"),
       shortcut: "G T",
@@ -86,7 +89,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
     {
       id: "speedTest",
       name: t("commandMenu.speedTest"),
-      category: "navigation",
+      category: "navigation" as const,
       icon: Gauge,
       action: () => navigate("/speedTest"),
       shortcut: "G S",
@@ -94,11 +97,12 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
     {
       id: "transfer",
       name: t("commandMenu.transfer"),
-      category: "navigation",
+      category: "navigation" as const,
       icon: ArrowLeftRight,
       action: () => navigate("/transfer"),
       shortcut: "G R",
     },
+    ] : []),
     {
       id: "theme",
       name: t("commandMenu.toggleTheme", {
@@ -119,7 +123,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
       },
       shortcut: "⌥ L",
     },
-  ], [t, theme, navigate, toggleTheme, logout])
+  ], [t, theme, navigate, toggleTheme, logout, showCmdFeatures])
 
   const filteredItems = useMemo(() => items.filter(
     (item) =>

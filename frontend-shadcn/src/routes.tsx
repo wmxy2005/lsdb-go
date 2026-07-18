@@ -1,4 +1,5 @@
 import { ProtectedRoute } from '@/components/ProtectedRoute';
+import { CmdFeatureRoute } from '@/components/CmdFeatureRoute';
 import { MasterLayout } from '@/layouts/MasterLayout';
 import ItemsPage from '@/pages/ItemsPage';
 import { lazy } from 'react';
@@ -24,9 +25,9 @@ export const router = createBrowserRouter([
         children: [
           { path: 'login', element: <LoginPage /> },
           { path: 'change-password', element: <ProtectedRoute><ChangePasswordPage /></ProtectedRoute> },
-          { path: 'tool', element: <ToolPage /> },
-          { path: 'speedTest', element: <SpeedTestPage /> },
-          { path: 'transfer', element: <TransferPage /> },
+          { path: 'tool', element: <CmdFeatureRoute><ToolPage /></CmdFeatureRoute> },
+          { path: 'speedTest', element: <CmdFeatureRoute><SpeedTestPage /></CmdFeatureRoute> },
+          { path: 'transfer', element: <CmdFeatureRoute><TransferPage /></CmdFeatureRoute> },
           { path: 'items', element: <ProtectedRoute><ItemsPage /></ProtectedRoute> },
           { path: 'items/role/:id', element: <ProtectedRoute><RolePage /></ProtectedRoute> },
           { path: 'items/:itemId', element: <ProtectedRoute><ItemDetailPage /></ProtectedRoute> },

@@ -59,7 +59,7 @@ func New() (*Server, error) {
 	itemSvc := service.NewItemService(itemRepo, roleSvc, resourceSvc)
 	favoriteSvc := service.NewFavoriteService(favoriteRepo)
 	transferSvc := service.NewTransferService(cfg.TransferTmpDir)
-	configSvc := service.NewConfigService(settingRepo)
+	configSvc := service.NewConfigService(settingRepo, cfg)
 
 	authHandler := handler.NewAuthHandler(authSvc)
 	commandHandler := handler.NewCommandHandler(commandSvc)
@@ -93,16 +93,26 @@ func New() (*Server, error) {
 	// Resource base/type lists are server-owned config, not sensitive; public so
 	// the frontend can prime its cache without a token (like /api/resource).
 	r.GET("/api/config", configHandler.Get)
-	// Device-to-device transfer is usable WITHOUT logging in. All its routes
-	// are public via AuthOptional: a token (query string for EventSource / the
-	// download anchor, header for the rest) is honored when present so a
-	// signed-in user shows their name, but it is never required.
-	r.GET("/api/transfer/stream", middleware.AuthOptional(authSvc), transferHandler.Stream)
-	r.GET("/api/transfer/file/:id", middleware.AuthOptional(authSvc), transferHandler.Download)
-	r.POST("/api/transfer/text", middleware.AuthOptional(authSvc), transferHandler.SendText)
-	r.POST("/api/transfer/file", middleware.AuthOptional(authSvc), transferHandler.Upload)
-	r.POST("/api/transfer/rename", middleware.AuthOptional(authSvc), transferHandler.Rename)
-	r.DELETE("/api/transfer/file/:id", middleware.AuthOptional(authSvc), transferHandler.Delete)
+	// Device-to-device transfer auth follows LSDB_CMD_SKIP_AUTH, mirroring the
+	// command/speedtest routes below. When skip is on, routes stay open but still
+	// honor a token via AuthOptional so a signed-in user shows their name; when
+	// off, they require auth — the two header-less GETs (EventSource stream /
+	// download anchor) accept the token via ?token=, the rest via the header.
+	if cfg.CmdSkipAuth {
+		r.GET("/api/transfer/stream", middleware.AuthOptional(authSvc), transferHandler.Stream)
+		r.GET("/api/transfer/file/:id", middleware.AuthOptional(authSvc), transferHandler.Download)
+		r.POST("/api/transfer/text", middleware.AuthOptional(authSvc), transferHandler.SendText)
+		r.POST("/api/transfer/file", middleware.AuthOptional(authSvc), transferHandler.Upload)
+		r.POST("/api/transfer/rename", middleware.AuthOptional(authSvc), transferHandler.Rename)
+		r.DELETE("/api/transfer/file/:id", middleware.AuthOptional(authSvc), transferHandler.Delete)
+	} else {
+		r.GET("/api/transfer/stream", middleware.AuthHeaderOrQueryRequired(authSvc), transferHandler.Stream)
+		r.GET("/api/transfer/file/:id", middleware.AuthHeaderOrQueryRequired(authSvc), transferHandler.Download)
+		r.POST("/api/transfer/text", middleware.AuthRequired(authSvc), transferHandler.SendText)
+		r.POST("/api/transfer/file", middleware.AuthRequired(authSvc), transferHandler.Upload)
+		r.POST("/api/transfer/rename", middleware.AuthRequired(authSvc), transferHandler.Rename)
+		r.DELETE("/api/transfer/file/:id", middleware.AuthRequired(authSvc), transferHandler.Delete)
+	}
 	if cfg.CmdSkipAuth {
 		r.POST("/api/cmd/:type", commandHandler.Run)
 		r.POST("/api/cmd/sync/start", commandHandler.StartSync)

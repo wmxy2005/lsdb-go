@@ -50,6 +50,8 @@ import { Logo } from "@/components/Logo"
 
 import { useTranslation } from "react-i18next"
 
+import { useCmdFeatureVisible } from "@/hooks/use-cmd-feature"
+
 
 
 const navigation = {
@@ -79,6 +81,8 @@ const navigation = {
 export function AppSidebar() {
 
   const { t } = useTranslation()
+
+  const showCmdFeatures = useCmdFeatureVisible()
 
   const { user, logout, isAuthenticated } = useAuth()
 
@@ -177,6 +181,8 @@ export function AppSidebar() {
 
         </SidebarGroup>
 
+        {showCmdFeatures && (
+
         <SidebarGroup className="mt-4 group-data-[collapsible=icon]:p-0">
 
           <SidebarGroupLabel className="px-3 text-[11px] font-bold tracking-wider text-zinc-500 dark:text-zinc-400 uppercase group-data-[collapsible=icon]:hidden">{t("sidebar.toolsAndSystem")}</SidebarGroupLabel>
@@ -228,6 +234,8 @@ export function AppSidebar() {
           </SidebarGroupContent>
 
         </SidebarGroup>
+
+        )}
 
       </SidebarContent>
 

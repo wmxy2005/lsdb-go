@@ -1,6 +1,6 @@
 import { CONFIG, DIR_SEP } from '@/constants';
 import { loadItemsSortPreference, normalizeItemsSort } from '@/lib/items-page-cache';
-import { getResBaseList } from '@/lib/res-lists';
+import { getResBaseList } from '@/lib/config-store';
 
 export function resolvePath(
   resBase: string | undefined,
