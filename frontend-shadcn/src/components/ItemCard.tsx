@@ -21,11 +21,13 @@ function ItemCardComponent({
   index = 0,
   onFaviChange,
   onEdit,
+  animateEntry = true,
 }: {
   item: ItemInfo;
   index?: number;
   onFaviChange?: (itemId: number, isFavi: boolean) => void;
   onEdit?: (itemId: number) => void;
+  animateEntry?: boolean;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -85,7 +87,7 @@ function ItemCardComponent({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 12 }}
+      initial={animateEntry ? { opacity: 0, y: 12 } : false}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: Math.min(index * 0.03, 0.3), ease: 'easeOut' }}
       whileHover={{ y: -4 }}

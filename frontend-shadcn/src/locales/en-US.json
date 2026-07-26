@@ -95,6 +95,7 @@
     "clickToCopy": "Click to copy",
     "themeToggle": "Toggle theme",
     "loadFailed": "Failed to load",
+    "loading": "Loading...",
     "searchPlaceholder": "Search...",
     "noResults": "No results found",
     "empty": {

@@ -95,6 +95,7 @@
     "clickToCopy": "点击复制",
     "themeToggle": "切换主题",
     "loadFailed": "加载失败",
+    "loading": "加载中...",
     "searchPlaceholder": "搜索...",
     "noResults": "未找到匹配项",
     "empty": {

@@ -105,12 +105,19 @@ export function ItemThumbnail({ src, srcW, srcH, rollSrc }: ItemThumbnailProps) 
   };
 
   const hasDimensions = (srcW ?? 0) > 0 && (srcH ?? 0) > 0;
+  // Specified (non-auto) aspect-ratio: the metadata ratio stays the layout
+  // truth even after the image decodes (a natural-ratio mismatch — EXIF
+  // rotation, stale server cache — is absorbed by object-cover instead of
+  // resizing the box, which would shift the whole list mid-scroll-restore).
+  const boxRatio = hasDimensions ? `${srcW} / ${srcH}` : undefined;
 
   if (isError) {
     return (
       <div
+        style={{ aspectRatio: boxRatio }}
         className={cn(
-          'bg-zinc-100 dark:bg-zinc-900 text-zinc-400 dark:text-zinc-500 flex h-full w-full items-center justify-center text-xs font-medium',
+          'bg-zinc-100 dark:bg-zinc-900 text-zinc-400 dark:text-zinc-500 flex w-full items-center justify-center text-xs font-medium',
+          !hasDimensions && 'h-full',
           HEIGHT_CAP,
         )}
       >
@@ -139,6 +146,7 @@ export function ItemThumbnail({ src, srcW, srcH, rollSrc }: ItemThumbnailProps) 
             src={src}
             width={hasDimensions ? srcW : undefined}
             height={hasDimensions ? srcH : undefined}
+            style={{ aspectRatio: boxRatio }}
             alt=""
             className={cn(
               'block w-full object-cover',

@@ -21,6 +21,7 @@ import { useItemsListScroll } from '@/hooks/use-items-list-scroll';
 import { useItemsPageData } from '@/hooks/use-items-page-data';
 import { usePageTitle } from '@/hooks/use-page-title-context';
 import { resBaseLabel, resTypeLabel } from '@/lib/i18n-labels';
+import { cn } from '@/lib/utils';
 import {
   buildItemsSearch,
   loadItemsPageSizePreference,
@@ -41,7 +42,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { SlidersHorizontal, Tag, Filter, Search, RotateCcw, Folder, FolderTree, X, LayoutGrid, List, Plus } from 'lucide-react';
+import { SlidersHorizontal, Tag, Filter, Search, RotateCcw, Folder, FolderTree, X, LayoutGrid, List, Plus, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 // Lazy so the sheet's heavy media deps (PhotoSwipe/video) stay out of the
@@ -438,7 +439,10 @@ export default function ItemsPage() {
   const breadcrumbLabel = documentTitleInfo;
   usePageTitle(documentTitle, breadcrumbLabel);
 
-  useItemsListScroll(scrollKey, !!pageInfo && !isLoading, shouldRestoreCache);
+  const isRestoringScroll = useItemsListScroll(scrollKey, !!pageInfo && !isLoading, shouldRestoreCache);
+  // After a restore has run, reveal with a quick fade instead of an instant pop.
+  const wasRestoredRef = useRef(false);
+  if (isRestoringScroll) wasRestoredRef.current = true;
 
   const handleFaviChange = useCallback(
     (itemId: number, isFavi: boolean) => {
@@ -501,7 +505,15 @@ export default function ItemsPage() {
   };
 
   return (
-    <div className="w-full space-y-6">
+    <div
+      className={cn(
+        'w-full space-y-6',
+        // visibility:hidden keeps layout (scrollHeight stays real for the
+        // restore math; native lazy images keep loading) but hides the jumps.
+        isRestoringScroll && 'invisible',
+        !isRestoringScroll && wasRestoredRef.current && 'animate-fade-in',
+      )}
+    >
       {/* Control Bar */}
       <div className="flex flex-col gap-4 rounded-xl border border-border/40 bg-card/50 p-5 shadow-sm backdrop-blur-md">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -797,13 +809,13 @@ export default function ItemsPage() {
       ) : viewMode === 'list' ? (
         <div className="flex flex-col gap-2">
           {pageInfo.list.map((item, i) => (
-            <ItemListRow key={item.id} item={item} index={i} onFaviChange={handleFaviChange} onEdit={openEdit} />
+            <ItemListRow key={item.id} item={item} index={i} animateEntry={!shouldRestoreCache} onFaviChange={handleFaviChange} onEdit={openEdit} />
           ))}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
           {pageInfo.list.map((item, i) => (
-            <ItemCard key={item.id} item={item} index={i} onFaviChange={handleFaviChange} onEdit={openEdit} />
+            <ItemCard key={item.id} item={item} index={i} animateEntry={!shouldRestoreCache} onFaviChange={handleFaviChange} onEdit={openEdit} />
           ))}
         </div>
       )}
@@ -835,6 +847,20 @@ export default function ItemsPage() {
         </Button>,
         document.body,
       )}
+
+      {/* Scroll-restore cover: page content above is `invisible`, so only the
+          background shows; portaled to body for the same transform reason. */}
+      {isRestoringScroll &&
+        createPortal(
+          <div
+            role="status"
+            aria-label={t('common.loading')}
+            className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center"
+          >
+            <Loader2 className="size-8 animate-spin text-muted-foreground" />
+          </div>,
+          document.body,
+        )}
 
       {editingId !== null && (
         <Suspense fallback={null}>

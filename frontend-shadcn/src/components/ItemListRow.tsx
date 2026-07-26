@@ -18,11 +18,13 @@ function ItemListRowComponent({
   index = 0,
   onFaviChange,
   onEdit,
+  animateEntry = true,
 }: {
   item: ItemInfo;
   index?: number;
   onFaviChange?: (itemId: number, isFavi: boolean) => void;
   onEdit?: (itemId: number) => void;
+  animateEntry?: boolean;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -93,7 +95,7 @@ function ItemListRowComponent({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 8 }}
+      initial={animateEntry ? { opacity: 0, y: 8 } : false}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: Math.min(index * 0.02, 0.2), ease: 'easeOut' }}
       whileHover={{ y: -1 }}

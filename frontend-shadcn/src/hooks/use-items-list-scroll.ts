@@ -5,11 +5,17 @@ import {
   saveItemsScroll,
   type ItemsScrollState,
 } from '@/lib/items-page-cache';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const ZERO_SAVE_DELAY_MS = 300;
 const RESTORE_TIMEOUT_MS = 5000;
 const LAYOUT_STABLE_FRAMES = 4;
+// Cap how long the visual cover (page hidden + spinner) may stay up; the
+// restore mechanism itself keeps converging via refs until stop()/timeout.
+const RESTORE_COVER_MAX_MS = 1500;
+// With deterministic card layout the restore settles in a few frames; only
+// show the cover when it is genuinely still chasing after this delay.
+const RESTORE_COVER_DELAY_MS = 150;
 
 function canSaveItemsListScroll(): boolean {
   return window.location.pathname === '/items';
@@ -46,6 +52,8 @@ export function useItemsListScroll(
   ready: boolean,
   shouldRestore: boolean,
 ) {
+  // Mirrors isRestoringRef for rendering: drives the ItemsPage cover+spinner.
+  const [isRestoring, setIsRestoring] = useState(false);
   const scrollStateRef = useRef<ItemsScrollState>({ top: 0, ratio: 0 });
   const hadPositiveScrollRef = useRef(false);
   const isRestoringRef = useRef(false);
@@ -159,6 +167,7 @@ export function useItemsListScroll(
     let stopped = false;
     let lastMaxScroll = -1;
     let stableFrames = 0;
+    let coverCapTimerId: ReturnType<typeof setTimeout> | undefined;
     const observedImages = new WeakSet<Element>();
 
     const tryRestore = () => {
@@ -189,11 +198,15 @@ export function useItemsListScroll(
       if (stopped) return;
       stopped = true;
       isRestoringRef.current = false;
+      // Safe as effect cleanup: setState after unmount is a no-op in React 18.
+      setIsRestoring(false);
       hadPositiveScrollRef.current = scrollStateRef.current.top > 0;
       saveEnabledRef.current = true;
       resizeObserver.disconnect();
       mutationObserver.disconnect();
       clearTimeout(timeoutId);
+      clearTimeout(coverDelayTimerId);
+      clearTimeout(coverCapTimerId);
     };
 
     const resizeObserver = new ResizeObserver(() => tryRestore());
@@ -222,7 +235,14 @@ export function useItemsListScroll(
     requestAnimationFrame(burst);
 
     const timeoutId = setTimeout(stop, RESTORE_TIMEOUT_MS);
+    const coverDelayTimerId = setTimeout(() => {
+      setIsRestoring(true);
+      // Reveal the page after a bounded time even if layout is still settling.
+      coverCapTimerId = setTimeout(() => setIsRestoring(false), RESTORE_COVER_MAX_MS);
+    }, RESTORE_COVER_DELAY_MS);
 
     return stop;
   }, [scrollKey, ready, shouldRestore]);
+
+  return isRestoring;
 }
