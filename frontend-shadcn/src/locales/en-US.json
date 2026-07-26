@@ -42,7 +42,10 @@
     "placeholder": "Search archives...",
     "placeholderDesktop": "Search resources and archives...",
     "placeholderMobile": "Search...",
-    "submit": "Search"
+    "submit": "Search",
+    "history": "Recent searches",
+    "clearHistory": "Clear all",
+    "removeHistoryItem": "Remove this search"
   },
   "commandMenu": {
     "brand": "LSDB Command Palette",

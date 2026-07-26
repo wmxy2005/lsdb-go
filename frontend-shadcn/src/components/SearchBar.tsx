@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { buildItemsKeywordSearch } from '@/lib/items-page-cache';
+import { addSearchHistoryEntry } from '@/lib/search-history';
 
 export function SearchBar({
   variant = 'desktop',
@@ -22,6 +23,7 @@ export function SearchBar({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!keyword.trim()) return;
+    addSearchHistoryEntry(keyword.trim());
     navigate(`/items${buildItemsKeywordSearch(keyword.trim())}`);
     onSubmitted?.();
   };

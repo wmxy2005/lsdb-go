@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { useTheme } from "@/providers/ThemeProvider"
 import { cn } from "@/lib/utils"
 import { buildItemsKeywordSearch, loadItemsPageSizePreference, loadItemsSortPreference, seedItemsPageData } from "@/lib/items-page-cache"
+import { addSearchHistoryEntry } from "@/lib/search-history"
 import { useQuery } from "@tanstack/react-query"
 import { Archive, ArrowLeftRight, ArrowRight, FileText, Gauge, Loader2, LogOut, Moon, Search, Sun, Wrench } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -157,6 +158,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
   const hasDebouncedSearch = debouncedSearch.trim().length > 0
 
   const navigateToAllResults = useCallback(() => {
+    addSearchHistoryEntry(debouncedSearch.trim())
     const search = buildItemsKeywordSearch(debouncedSearch.trim())
     if (searchData?.success) seedItemsPageData(search, searchData)
     navigate(`/items${search}`)
@@ -221,6 +223,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
       return
     }
     if (search.trim()) {
+      addSearchHistoryEntry(search.trim())
       navigate(`/items${buildItemsKeywordSearch(search.trim())}`)
       onOpenChange(false)
     }

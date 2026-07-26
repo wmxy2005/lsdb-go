@@ -42,7 +42,10 @@
     "placeholder": "搜索档案...",
     "placeholderDesktop": "搜索资源与档案...",
     "placeholderMobile": "搜索...",
-    "submit": "搜索"
+    "submit": "搜索",
+    "history": "搜索历史",
+    "clearHistory": "清除全部",
+    "removeHistoryItem": "删除该记录"
   },
   "commandMenu": {
     "brand": "LSDB Command Palette",

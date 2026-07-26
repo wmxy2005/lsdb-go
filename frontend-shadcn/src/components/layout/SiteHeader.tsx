@@ -46,6 +46,10 @@ import { CommandMenu } from "./CommandMenu"
 
 import { buildItemsKeywordSearch } from "@/lib/items-page-cache"
 
+import { addSearchHistoryEntry, clearSearchHistory, loadSearchHistory, removeSearchHistoryEntry } from "@/lib/search-history"
+
+import { SearchHistoryDropdown } from "./SearchHistoryDropdown"
+
 import { useCmdFeatureVisible } from "@/hooks/use-cmd-feature"
 
 
@@ -74,6 +78,24 @@ export function SiteHeader() {
 
   const headerSearchActive = headerSearchFocused || headerKeyword.length > 0
 
+  const [searchHistory, setSearchHistory] = useState<string[]>([])
+
+  const visibleHistory = useMemo(() => {
+
+    const kw = headerKeyword.trim().toLowerCase()
+
+    if (!kw) return searchHistory
+
+    return searchHistory.filter(
+
+      (entry) => entry.toLowerCase().includes(kw) && entry.toLowerCase() !== kw,
+
+    )
+
+  }, [headerKeyword, searchHistory])
+
+  const showHistory = headerSearchFocused && visibleHistory.length > 0
+
 
 
   const handleHeaderSearch = (e: React.FormEvent) => {
@@ -82,9 +104,41 @@ export function SiteHeader() {
 
     const kw = headerKeyword.trim()
 
-    if (kw) navigate(`/items${buildItemsKeywordSearch(kw)}`)
+    if (kw) {
 
-    else setCommandMenuOpen(true)
+      setSearchHistory(addSearchHistoryEntry(kw))
+
+      navigate(`/items${buildItemsKeywordSearch(kw)}`)
+
+      headerInputRef.current?.blur()
+
+    } else setCommandMenuOpen(true)
+
+  }
+
+  const handleHistorySelect = (kw: string) => {
+
+    setHeaderKeyword(kw)
+
+    setSearchHistory(addSearchHistoryEntry(kw))
+
+    navigate(`/items${buildItemsKeywordSearch(kw)}`)
+
+    headerInputRef.current?.blur()
+
+  }
+
+  const handleHistoryRemove = (kw: string) => {
+
+    setSearchHistory(removeSearchHistoryEntry(kw))
+
+  }
+
+  const handleHistoryClear = () => {
+
+    clearSearchHistory()
+
+    setSearchHistory([])
 
   }
 
@@ -403,9 +457,21 @@ export function SiteHeader() {
 
                 onChange={(e) => setHeaderKeyword(e.target.value)}
 
-                onFocus={() => setHeaderSearchFocused(true)}
+                onFocus={() => {
+
+                  setHeaderSearchFocused(true)
+
+                  setSearchHistory(loadSearchHistory())
+
+                }}
 
                 onBlur={() => setHeaderSearchFocused(false)}
+
+                onKeyDown={(e) => {
+
+                  if (e.key === "Escape") headerInputRef.current?.blur()
+
+                }}
 
                 placeholder={t("search.placeholder")}
 
@@ -436,6 +502,22 @@ export function SiteHeader() {
                   <span>⌘</span>K
 
                 </kbd>
+
+              )}
+
+              {showHistory && (
+
+                <SearchHistoryDropdown
+
+                  entries={visibleHistory}
+
+                  onSelect={handleHistorySelect}
+
+                  onRemove={handleHistoryRemove}
+
+                  onClearAll={handleHistoryClear}
+
+                />
 
               )}
 
