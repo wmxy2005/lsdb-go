@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { buildItemsKeywordSearch, loadItemsPageSizePreference, loadItemsSortPreference, seedItemsPageData } from "@/lib/items-page-cache"
 import { addSearchHistoryEntry } from "@/lib/search-history"
 import { useQuery } from "@tanstack/react-query"
-import { Archive, ArrowLeftRight, ArrowRight, FileText, Gauge, Loader2, LogOut, Moon, Search, Sun, Wrench } from "lucide-react"
+import { Archive, ArrowLeftRight, ArrowRight, BarChart3, FileText, Gauge, Loader2, LogOut, Moon, Search, Sun, Wrench } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router-dom"
@@ -77,6 +77,14 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
       icon: Archive,
       action: () => navigate("/items"),
       shortcut: "G I",
+    },
+    {
+      id: "stats",
+      name: t("commandMenu.stats"),
+      category: "navigation",
+      icon: BarChart3,
+      action: () => navigate("/stats"),
+      shortcut: "G A",
     },
     ...(showCmdFeatures ? [
     {
@@ -147,6 +155,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
         sort: itemSearchSort ?? undefined,
         page: "1",
         pageSize: String(itemSearchPageSize),
+        noTrack: "1",
       })
       return res
     },
@@ -294,7 +303,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
           />
         </div>
 
-        <div className="max-h-[360px] overflow-y-auto p-2 space-y-3">
+        <div className="max-h-[400px] overflow-y-auto p-2 space-y-3">
           {showArchiveSection && (
             <div className="space-y-1">
               <div className="px-3 py-1.5 text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">

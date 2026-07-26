@@ -138,4 +138,6 @@ export type ItemSearchParams = {
   sort?: string;
   page?: string;
   pageSize?: string;
+  /** "1" marks requests that must not count toward visit stats (previews, refetches). */
+  noTrack?: string;
 };

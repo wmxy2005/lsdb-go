@@ -79,7 +79,7 @@ func isInMemory(path string) bool {
 // IMPORTANT: bump this by 1 whenever the models passed to AutoMigrate, the
 // itemsFTSDDL, or ensureLegacyTimestampColumns change — otherwise the new
 // migration will be skipped on databases already stamped with the old version.
-const schemaVersion = 1
+const schemaVersion = 6
 
 func Migrate(db *gorm.DB) error {
 	current, err := userVersion(db)
@@ -92,12 +92,32 @@ func Migrate(db *gorm.DB) error {
 	if err := ensureLegacyTimestampColumns(db); err != nil {
 		return err
 	}
+	// The visit_stats counter table was dropped in schema v4: aggregated visit
+	// statistics are now computed from visit_logs directly.
+	if err := db.Exec("DROP TABLE IF EXISTS visit_stats").Error; err != nil {
+		return err
+	}
+	// v5 replaced the two single-column visit_logs indexes with composite ones;
+	// AutoMigrate adds the new indexes but never drops the obsolete ones.
+	for _, idx := range []string{"idx_visit_logs_user_id", "idx_visit_logs_kind"} {
+		if err := db.Exec("DROP INDEX IF EXISTS " + idx).Error; err != nil {
+			return err
+		}
+	}
+	// v6 dedupes visit_logs to one row per (user, kind, value, day) under a
+	// unique index. Existing rows must gain visited_date and same-day
+	// duplicates must be removed BEFORE AutoMigrate creates that index, or
+	// index creation fails.
+	if err := ensureVisitLogsDailyDedup(db); err != nil {
+		return err
+	}
 	if err := db.AutoMigrate(
 		&model.User{},
 		&model.Item{},
 		&model.Role{},
 		&model.Itemfavi{},
 		&model.Setting{},
+		&model.VisitLog{},
 	); err != nil {
 		return err
 	}
@@ -170,6 +190,32 @@ func hasColumn(db *gorm.DB, table, col string) (bool, error) {
 	var n int64
 	err := db.Raw("SELECT count(*) FROM pragma_table_info(?) WHERE name = ?", table, col).Scan(&n).Error
 	return n > 0, err
+}
+
+// ensureVisitLogsDailyDedup prepares an existing visit_logs table for the
+// (user_id, kind, value, visited_date) unique index introduced in schema v6:
+// it adds the visited_date column, backfills it from visited_at, and removes
+// same-day duplicates (keeping the newest row of each group). Fresh databases
+// skip this — CREATE TABLE builds the final schema directly.
+func ensureVisitLogsDailyDedup(db *gorm.DB) error {
+	if !db.Migrator().HasTable("visit_logs") {
+		return nil
+	}
+	has, err := hasColumn(db, "visit_logs", "visited_date")
+	if err != nil {
+		return err
+	}
+	if !has {
+		if err := db.Exec("ALTER TABLE visit_logs ADD COLUMN visited_date TEXT NOT NULL DEFAULT ''").Error; err != nil {
+			return err
+		}
+	}
+	if err := db.Exec("UPDATE visit_logs SET visited_date = substr(visited_at, 1, 10) WHERE visited_date = ''").Error; err != nil {
+		return err
+	}
+	return db.Exec(`DELETE FROM visit_logs WHERE id NOT IN (
+		SELECT MAX(id) FROM visit_logs GROUP BY user_id, kind, value, visited_date
+	)`).Error
 }
 
 // itemsFTSDDL builds the trigram FTS5 index over the items text columns plus

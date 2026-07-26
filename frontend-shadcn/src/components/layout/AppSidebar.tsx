@@ -26,7 +26,7 @@ import {
 
 import { useAuth } from "@/hooks/use-auth"
 
-import { Archive, ArrowLeftRight, ChevronUp, Gauge, KeyRound, LogOut, Wrench } from "lucide-react"
+import { Archive, ArrowLeftRight, BarChart3, ChevronUp, Gauge, KeyRound, LogOut, Wrench } from "lucide-react"
 
 import { Link, useLocation, useNavigate } from "react-router-dom"
 
@@ -294,6 +294,14 @@ export function AppSidebar() {
                   sideOffset={8}
 
                 >
+
+                  <DropdownMenuItem onClick={() => navigate("/stats")} className="rounded-lg py-2 cursor-pointer">
+
+                    <BarChart3 className="mr-2.5 size-4" />
+
+                    <span className="font-medium">{t("nav.stats")}</span>
+
+                  </DropdownMenuItem>
 
                   <DropdownMenuItem onClick={() => navigate("/change-password")} className="rounded-lg py-2 cursor-pointer">
 

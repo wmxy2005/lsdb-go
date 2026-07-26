@@ -34,7 +34,7 @@ import { usePageBreadcrumbLabel } from "@/hooks/use-page-title-context"
 
 import { Logo } from "@/components/Logo"
 
-import { ChevronDown, KeyRound, LogOut, Search, X } from "lucide-react"
+import { BarChart3, ChevronDown, KeyRound, LogOut, Search, X } from "lucide-react"
 
 import { useEffect, useMemo, useRef, useState } from "react"
 
@@ -584,6 +584,20 @@ export function SiteHeader() {
                 sideOffset={8}
 
               >
+
+                <DropdownMenuItem
+
+                  onClick={() => navigate("/stats")}
+
+                  className="rounded-lg py-2 cursor-pointer"
+
+                >
+
+                  <BarChart3 className="mr-2.5 size-4" />
+
+                  <span className="font-medium">{t("nav.stats")}</span>
+
+                </DropdownMenuItem>
 
                 <DropdownMenuItem
 

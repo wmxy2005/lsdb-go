@@ -50,6 +50,7 @@ func New() (*Server, error) {
 	roleRepo := repository.NewRoleRepository(db)
 	favoriteRepo := repository.NewFavoriteRepository(db)
 	settingRepo := repository.NewSettingRepository(db)
+	visitStatRepo := repository.NewVisitStatRepository(db)
 
 	authSvc := service.NewAuthService(userRepo, cfg.JWTSecret, cfg.JWTExpireDays, cfg.JWTRefreshDays)
 	commandSvc := service.NewCommandService(cfg.FileRoot)
@@ -60,16 +61,18 @@ func New() (*Server, error) {
 	favoriteSvc := service.NewFavoriteService(favoriteRepo)
 	transferSvc := service.NewTransferService(cfg.TransferTmpDir)
 	configSvc := service.NewConfigService(settingRepo, cfg)
+	statsSvc := service.NewStatsService(visitStatRepo)
 
 	authHandler := handler.NewAuthHandler(authSvc)
 	commandHandler := handler.NewCommandHandler(commandSvc)
 	monitorHandler := handler.NewMonitorHandler(monitorSvc)
-	itemHandler := handler.NewItemHandler(itemSvc, favoriteSvc)
+	itemHandler := handler.NewItemHandler(itemSvc, favoriteSvc, statsSvc)
 	roleHandler := handler.NewRoleHandler(roleSvc)
 	resourceHandler := handler.NewResourceHandler(resourceSvc)
 	speedTestHandler := handler.NewSpeedTestHandler()
 	transferHandler := handler.NewTransferHandler(transferSvc)
 	configHandler := handler.NewConfigHandler(configSvc)
+	statsHandler := handler.NewStatsHandler(statsSvc)
 
 	if mode := strings.TrimSpace(cfg.GinMode); mode != "" {
 		gin.SetMode(mode)
@@ -153,6 +156,9 @@ func New() (*Server, error) {
 	api.POST("/items/:id/favorite", itemHandler.AddFavorite)
 	api.DELETE("/items/:id/favorite", itemHandler.RemoveFavorite)
 	api.GET("/role/:roleId", roleHandler.Get)
+	api.GET("/stats/visits", statsHandler.ListVisits)
+	api.GET("/stats/logs", statsHandler.ListLogs)
+	api.DELETE("/stats/visits", statsHandler.ClearVisits)
 
 	registerFrontend(r, cfg.FrontendDist)
 

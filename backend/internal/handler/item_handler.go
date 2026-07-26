@@ -18,17 +18,22 @@ import (
 type ItemHandler struct {
 	items     *service.ItemService
 	favorites *service.FavoriteService
+	stats     *service.StatsService
 }
 
-func NewItemHandler(items *service.ItemService, favorites *service.FavoriteService) *ItemHandler {
-	return &ItemHandler{items: items, favorites: favorites}
+func NewItemHandler(items *service.ItemService, favorites *service.FavoriteService, stats *service.StatsService) *ItemHandler {
+	return &ItemHandler{items: items, favorites: favorites, stats: stats}
 }
 
 func (h *ItemHandler) List(c *gin.Context) {
-	data, err := h.items.List(itemQuery(c))
+	q := itemQuery(c)
+	data, err := h.items.List(q)
 	if err != nil {
 		response.FailErr(c, err)
 		return
+	}
+	if h.trackVisit(c) {
+		go h.stats.RecordListQuery(q)
 	}
 	response.OK(c, data)
 }
@@ -39,7 +44,17 @@ func (h *ItemHandler) Get(c *gin.Context) {
 		response.FailErrNotFound(c, err, "item not found")
 		return
 	}
+	if id, parseErr := strconv.ParseInt(c.Param("id"), 10, 64); parseErr == nil && h.trackVisit(c) {
+		go h.stats.RecordItemVisit(id, middleware.CurrentUserID(c))
+	}
 	response.OK(c, data)
+}
+
+// trackVisit reports whether this request should count toward visit stats:
+// clients mark uncounted requests (command-menu previews, refetches after
+// edits, pagination on unchanged filters) with noTrack=1.
+func (h *ItemHandler) trackVisit(c *gin.Context) bool {
+	return c.Query("noTrack") == ""
 }
 
 func (h *ItemHandler) Create(c *gin.Context) {

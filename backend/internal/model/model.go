@@ -73,6 +73,24 @@ type Setting struct {
 
 func (Setting) TableName() string { return "settings" }
 
+// VisitLog is one visit event per (user, kind, value) per day: repeated
+// visits on the same day only refresh visited_at (upsert via
+// idx_visit_logs_unique_day). kind is one of "keyword" | "base" | "category"
+// | "subcategory" | "tag" | "item"; for the item kind, value is the item ID
+// as a string. Aggregated visit statistics are computed from this table:
+// idx_visit_logs_user_kind_time serves the per-user log filters, and
+// idx_visit_logs_kind_value covers the all-user aggregation.
+type VisitLog struct {
+	ID          int64  `gorm:"column:id;primaryKey;autoIncrement;not null"`
+	UserID      int64  `gorm:"column:user_id;not null;default:0;index:idx_visit_logs_user_kind_time,priority:1;uniqueIndex:idx_visit_logs_unique_day,priority:1"`
+	Kind        string `gorm:"column:kind;not null;index:idx_visit_logs_user_kind_time,priority:2;index:idx_visit_logs_kind_value,priority:1;uniqueIndex:idx_visit_logs_unique_day,priority:2"`
+	Value       string `gorm:"column:value;not null;index:idx_visit_logs_kind_value,priority:2;uniqueIndex:idx_visit_logs_unique_day,priority:3"`
+	VisitedAt   string `gorm:"column:visited_at;not null;index:idx_visit_logs_user_kind_time,priority:3;index:idx_visit_logs_kind_value,priority:3"`
+	VisitedDate string `gorm:"column:visited_date;not null;default:'';uniqueIndex:idx_visit_logs_unique_day,priority:4"`
+}
+
+func (VisitLog) TableName() string { return "visit_logs" }
+
 type ItemWrite struct {
 	Base        *string    `json:"base"`
 	Category    *string    `json:"category"`

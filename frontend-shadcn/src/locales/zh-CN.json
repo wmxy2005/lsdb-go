@@ -1,6 +1,7 @@
 {
   "nav": {
     "items": "档案",
+    "stats": "访问统计",
     "roles": "角色",
     "tools": "工具",
     "speedTest": "测速",
@@ -47,6 +48,55 @@
     "clearHistory": "清除全部",
     "removeHistoryItem": "删除该记录"
   },
+  "stats": {
+    "title": "访问统计",
+    "description": "各关键词、库、分类、标签与档案的访问情况",
+    "refresh": "刷新",
+    "clear": "清空统计",
+    "cleared": "统计数据已清空",
+    "clearConfirmTitle": "清空访问统计？",
+    "clearConfirmBody": "将删除{{scope}}的访问明细与统计，此操作不可恢复。",
+    "clearScope": {
+      "6m": "半年前",
+      "1y": "一年前",
+      "all": "全部"
+    },
+    "empty": "暂无访问记录",
+    "chartTitle": "访问次数 Top 10",
+    "loadError": "加载统计数据失败",
+    "allUsers": "全部用户",
+    "unknownUser": "未知用户",
+    "logs": "访问明细",
+    "allKinds": "全部",
+    "range": {
+      "all": "全部时间",
+      "today": "今天",
+      "7d": "最近7天",
+      "30d": "最近30天",
+      "90d": "最近90天"
+    },
+    "mode": {
+      "stats": "统计",
+      "logs": "明细"
+    },
+    "table": {
+      "rank": "#",
+      "value": "名称",
+      "count": "访问次数",
+      "lastVisitAt": "最近访问",
+      "time": "时间",
+      "user": "用户",
+      "kind": "维度"
+    },
+    "kind": {
+      "keyword": "关键词",
+      "base": "库",
+      "category": "分类",
+      "subcategory": "子分类",
+      "tag": "标签",
+      "item": "档案"
+    }
+  },
   "commandMenu": {
     "brand": "LSDB Command Palette",
     "title": "命令面板",
@@ -56,6 +106,7 @@
       "systemActions": "系统操作"
     },
     "itemsList": "档案列表",
+    "stats": "访问统计",
     "roleManagement": "角色管理",
     "toolbox": "工具箱",
     "speedTest": "网络测速",

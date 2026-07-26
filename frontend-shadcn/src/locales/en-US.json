@@ -1,6 +1,7 @@
 {
   "nav": {
     "items": "Archives",
+    "stats": "Statistics",
     "roles": "Roles",
     "tools": "Tools",
     "speedTest": "Speed Test",
@@ -47,6 +48,55 @@
     "clearHistory": "Clear all",
     "removeHistoryItem": "Remove this search"
   },
+  "stats": {
+    "title": "Visit Statistics",
+    "description": "Visit counts for keywords, bases, categories, tags and archives",
+    "refresh": "Refresh",
+    "clear": "Clear stats",
+    "cleared": "Statistics cleared",
+    "clearConfirmTitle": "Clear visit statistics?",
+    "clearConfirmBody": "Visit records and statistics for {{scope}} will be deleted. This cannot be undone.",
+    "clearScope": {
+      "6m": "older than 6 months",
+      "1y": "older than 1 year",
+      "all": "all time"
+    },
+    "empty": "No visits recorded yet",
+    "chartTitle": "Top 10 by visits",
+    "loadError": "Failed to load statistics",
+    "allUsers": "All users",
+    "unknownUser": "Unknown user",
+    "logs": "Recent visits",
+    "allKinds": "All",
+    "range": {
+      "all": "All time",
+      "today": "Today",
+      "7d": "Last 7 days",
+      "30d": "Last 30 days",
+      "90d": "Last 90 days"
+    },
+    "mode": {
+      "stats": "Stats",
+      "logs": "Details"
+    },
+    "table": {
+      "rank": "#",
+      "value": "Name",
+      "count": "Visits",
+      "lastVisitAt": "Last visit",
+      "time": "Time",
+      "user": "User",
+      "kind": "Dimension"
+    },
+    "kind": {
+      "keyword": "Keywords",
+      "base": "Bases",
+      "category": "Categories",
+      "subcategory": "Subcategories",
+      "tag": "Tags",
+      "item": "Archives"
+    }
+  },
   "commandMenu": {
     "brand": "LSDB Command Palette",
     "title": "Command Palette",
@@ -56,6 +106,7 @@
       "systemActions": "System Actions"
     },
     "itemsList": "Archives",
+    "stats": "Visit statistics",
     "roleManagement": "Role Management",
     "toolbox": "Toolbox",
     "speedTest": "Network Speed Test",

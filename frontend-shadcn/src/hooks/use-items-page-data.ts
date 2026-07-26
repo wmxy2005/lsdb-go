@@ -21,6 +21,18 @@ function computeShouldRestoreCache(
   return fromPopState || navigationType === 'POP';
 }
 
+// Serializes the visit-tracked filter subset of the params (the dimensions the
+// backend counts). null when no filter is set — a bare /items view is not a
+// tracked visit.
+function trackedFilterKey(urlParams: ItemsUrlParams): string | null {
+  const filters: Record<string, string> = {};
+  for (const key of ['keyword', 'base', 'category', 'subcategory', 'tag'] as const) {
+    const value = urlParams[key]?.trim();
+    if (value) filters[key] = value;
+  }
+  return Object.keys(filters).length > 0 ? JSON.stringify(filters) : null;
+}
+
 export function useItemsPageData(
   location: Location,
   urlParams: ItemsUrlParams,
@@ -36,6 +48,7 @@ export function useItemsPageData(
   const navigationTypeRef = useRef(navigationType);
   navigationTypeRef.current = navigationType;
   const isPopNavigationRef = useRef(false);
+  const lastTrackedFilterRef = useRef<string | null>(null);
 
   const [data, setData] = useState<ApiResult<PageInfo> | undefined>();
   const [isLoading, setIsLoading] = useState(true);
@@ -110,7 +123,19 @@ export function useItemsPageData(
     mainEl?.scrollTo({ top: 0, behavior: 'auto' });
     window.scrollTo({ top: 0, behavior: 'auto' });
 
-    void queryItemList(itemsParamsToApiParams(urlParams)).then((res) => {
+    // The backend counts this request toward visit stats unless noTrack is
+    // set. Don't count fetches for back/forward restores whose cache was
+    // evicted, filter-less views, or page/sort/pageSize changes on the same
+    // filters (the filters were already counted).
+    const filterKey = trackedFilterKey(urlParams);
+    const shouldTrack =
+      !restore && filterKey !== null && filterKey !== lastTrackedFilterRef.current;
+    if (shouldTrack) lastTrackedFilterRef.current = filterKey;
+
+    void queryItemList({
+      ...itemsParamsToApiParams(urlParams),
+      ...(shouldTrack ? {} : { noTrack: '1' }),
+    }).then((res) => {
       if (cancelled) return;
       setData(res);
       if (res.success) {
@@ -126,7 +151,10 @@ export function useItemsPageData(
 
   const refetch = useCallback(async () => {
     setIsLoading(true);
-    const res = await queryItemList(itemsParamsToApiParams(urlParams));
+    const res = await queryItemList({
+      ...itemsParamsToApiParams(urlParams),
+      noTrack: '1',
+    });
     setData(res);
     if (res.success) {
       saveItemsPageCache(location.key, res, routerSearch);
