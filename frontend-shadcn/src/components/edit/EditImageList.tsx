@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Combobox } from '@/components/ui/combobox';
 import { PHOTOSWIPE_OPTIONS, attachPreviewHistory } from '@/lib/photoswipe';
 import { resolveUrl } from '@/lib/resource-url';
 import { cn } from '@/lib/utils';
@@ -251,26 +251,14 @@ export function EditImageList({
         <div className="flex gap-2 border-t border-border/30 pt-4">
           <div className="min-w-0 flex-1">
             <Label className="sr-only">{t('edit.gallery.addImage')}</Label>
-            <Select value={selected} onValueChange={setSelected}>
-              <SelectTrigger
-                className="h-9 w-full min-w-0 bg-background/50 border-border/60 rounded-lg text-xs font-medium focus:ring-primary shadow-none [&>span]:min-w-0 [&>span]:truncate [&>span]:text-left"
-                title={selected || undefined}
-              >
-                <SelectValue placeholder={t('edit.gallery.selectFilePlaceholder')} />
-              </SelectTrigger>
-              <SelectContent className="rounded-lg border-border/40 min-w-[var(--radix-select-trigger-width)] w-max max-w-[min(24rem,calc(100vw-2rem))]">
-                {addable.map((f) => (
-                  <SelectItem
-                    key={f}
-                    value={f}
-                    className="text-xs rounded-md whitespace-normal break-all"
-                    title={f}
-                  >
-                    {f}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Combobox
+              value={selected}
+              onValueChange={setSelected}
+              options={addable.map((f) => ({ value: f, label: f }))}
+              placeholder={t('edit.gallery.selectFilePlaceholder')}
+              searchPlaceholder={t('common.searchPlaceholder')}
+              emptyText={t('common.noResults')}
+            />
           </div>
           <Button
             type="button"

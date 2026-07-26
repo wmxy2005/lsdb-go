@@ -10,7 +10,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ClearableInput, clearNativeInput } from '@/components/ui/clearable-input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Combobox, type ComboboxEntry } from '@/components/ui/combobox';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -367,6 +368,18 @@ export default function ItemsPage() {
   );
   const { resBaseList, resTypeList } = useResLists();
   const groupedResBases = useMemo(() => getGroupedResBases(resBaseList), [resBaseList]);
+  const baseComboOptions = useMemo<ComboboxEntry[]>(
+    () =>
+      groupedResBases.map(({ item, children }) =>
+        children.length > 0
+          ? {
+              label: resBaseLabel(t, item.name),
+              options: children.map((child) => ({ value: child.name, label: resBaseLabel(t, child.name) })),
+            }
+          : { value: item.name || '__all__', label: resBaseLabel(t, item.name) },
+      ),
+    [groupedResBases, t],
+  );
   const [editingId, setEditingId] = useState<number | null>(null);
 
   // Date filters are controlled (custom locale-aware picker); seed from the URL
@@ -521,29 +534,15 @@ export default function ItemsPage() {
             {/* Base Categories */}
             <div className="flex flex-col gap-1.5">
               <span className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">{t('items.filter.resourceCategory')}</span>
-              <Select value={params.base ?? '__all__'} onValueChange={(v) => applyFilter({ base: v === '__all__' ? null : v })}>
-                <SelectTrigger className="w-[140px] h-9 bg-background/50 border-border/60 rounded-lg text-xs font-medium focus:ring-primary">
-                  <SelectValue placeholder={t('items.filter.allCategories')} />
-                </SelectTrigger>
-                <SelectContent className="rounded-lg border-border/40">
-                  {groupedResBases.map(({ item, children }) =>
-                    children.length > 0 ? (
-                      <SelectGroup key={item.name}>
-                        <SelectLabel>{resBaseLabel(t, item.name)}</SelectLabel>
-                        {children.map((child) => (
-                          <SelectItem key={child.name} value={child.name} className="text-xs rounded-md pl-5">
-                            {resBaseLabel(t, child.name)}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    ) : (
-                      <SelectItem key={item.name || 'all'} value={item.name || '__all__'} className="text-xs rounded-md">
-                        {resBaseLabel(t, item.name)}
-                      </SelectItem>
-                    ),
-                  )}
-                </SelectContent>
-              </Select>
+              <Combobox
+                className="w-[140px]"
+                value={params.base ?? '__all__'}
+                onValueChange={(v) => applyFilter({ base: v === '__all__' ? null : v })}
+                options={baseComboOptions}
+                placeholder={t('items.filter.allCategories')}
+                searchPlaceholder={t('common.searchPlaceholder')}
+                emptyText={t('common.noResults')}
+              />
             </div>
 
             {/* Sort Selection */}

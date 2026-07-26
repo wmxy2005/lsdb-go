@@ -2,11 +2,11 @@ import { Button } from '@/components/ui/button';
 
 import { Label } from '@/components/ui/label';
 
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Combobox } from '@/components/ui/combobox';
 
 import { resolveUrl } from '@/lib/resource-url';
 
-import { Film, Image as ImageIcon, Eye, PlayCircle, X } from 'lucide-react';
+import { Film, Image as ImageIcon, Eye, PlayCircle } from 'lucide-react';
 
 import { useTranslation } from 'react-i18next';
 
@@ -322,6 +322,10 @@ export function EditMediaSection({
 
 
 
+  const fileOptions = fileList.map((f) => ({ value: f, label: f }));
+
+
+
   const rollShort = t('edit.media.rollShort');
 
   const trailerShort = t('edit.media.trailerShort');
@@ -346,69 +350,25 @@ export function EditMediaSection({
 
             </Label>
 
-            <div className="relative min-w-0">
+            <Combobox
 
-              <Select value={value} onValueChange={onChange}>
+              value={value}
 
-                <SelectTrigger
+              onValueChange={onChange}
 
-                  className={`h-9 w-full min-w-0 justify-start gap-0.5 overflow-hidden bg-background/50 border-border/60 rounded-lg text-xs font-medium focus:ring-primary shadow-none [&>span:first-child]:min-w-0 [&>span:first-child]:flex-1 [&>span:first-child]:overflow-hidden [&>span:first-child_span]:block [&>span:first-child_span]:w-full [&>span:first-child_span]:truncate [&>span:first-child_span]:text-left ${value ? 'pr-8' : ''}`}
+              options={fileOptions}
 
-                >
+              placeholder={t('edit.media.selectFile')}
 
-                  <span className="min-w-0 flex-1 basis-0 overflow-hidden">
+              searchPlaceholder={t('common.searchPlaceholder')}
 
-                    <SelectValue placeholder={t('edit.media.selectFile')} />
+              emptyText={t('common.noResults')}
 
-                  </span>
+              clearable
 
-                </SelectTrigger>
+              clearLabel={t('edit.media.clearSelection')}
 
-                <SelectContent className="rounded-lg border-border/40 min-w-[var(--radix-select-trigger-width)] w-max max-w-[min(24rem,calc(100vw-2rem))]">
-
-                  {fileList.map((f) => (
-
-                    <SelectItem key={f} value={f} className="text-xs rounded-md whitespace-normal break-all">
-
-                      {f}
-
-                    </SelectItem>
-
-                  ))}
-
-                </SelectContent>
-
-              </Select>
-
-              {value && (
-
-                <button
-
-                  type="button"
-
-                  aria-label={t('edit.media.clearSelection')}
-
-                  className="absolute right-8 top-1/2 z-10 -translate-y-1/2 rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground"
-
-                  onPointerDown={(e) => e.preventDefault()}
-
-                  onClick={(e) => {
-
-                    e.stopPropagation();
-
-                    onChange('');
-
-                  }}
-
-                >
-
-                  <X className="size-3.5" />
-
-                </button>
-
-              )}
-
-            </div>
+            />
 
           </div>
 
