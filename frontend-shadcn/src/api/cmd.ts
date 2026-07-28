@@ -8,8 +8,17 @@ export type SyncItemParams = {
   item: string;
 };
 
-export type SyncTaskStartResult = {
+export type CommandTaskStartResult = {
   processId: string;
+};
+
+export type SyncTaskStartResult = CommandTaskStartResult;
+
+export type CommandStartParams = {
+  path?: string;
+  base?: string;
+  category?: string;
+  item?: string;
 };
 
 export async function openFolder(path: string) {
@@ -26,20 +35,28 @@ export async function syncFolder(params: SyncItemParams) {
   });
 }
 
-export async function startSyncTask(params: SyncItemParams) {
-  return apiRequest<ApiResult<SyncTaskStartResult>>(`${CONFIG.apiUrl}${CONFIG.cmdUrl}sync/start`, {
+export async function startCommandTask(name: string, params: CommandStartParams = {}) {
+  return apiRequest<ApiResult<CommandTaskStartResult>>(`${CONFIG.apiUrl}${CONFIG.cmdUrl}${name}/start`, {
     method: 'POST',
     params,
   });
 }
 
-export function getSyncTaskStreamUrl(processId: string) {
+export function getCommandTaskStreamUrl(name: string, processId: string) {
   const params = new URLSearchParams({ processId });
   const token = getToken();
   if (token) {
     params.set('token', token);
   }
-  return `${CONFIG.apiUrl}${CONFIG.cmdUrl}sync/stream?${params.toString()}`;
+  return `${CONFIG.apiUrl}${CONFIG.cmdUrl}${name}/stream?${params.toString()}`;
+}
+
+export async function startSyncTask(params: SyncItemParams) {
+  return startCommandTask('sync', params);
+}
+
+export function getSyncTaskStreamUrl(processId: string) {
+  return getCommandTaskStreamUrl('sync', processId);
 }
 
 export async function shutdown(restart: boolean) {

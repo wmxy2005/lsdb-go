@@ -53,7 +53,7 @@ func New() (*Server, error) {
 	visitStatRepo := repository.NewVisitStatRepository(db)
 
 	authSvc := service.NewAuthService(userRepo, cfg.JWTSecret, cfg.JWTExpireDays, cfg.JWTRefreshDays)
-	commandSvc := service.NewCommandService(cfg.FileRoot)
+	commandSvc := service.NewCommandService(cfg.FileRoot, cfg.CmdScriptDir)
 	monitorSvc := service.NewMonitorService(cfg.MonitorIdleTimeout)
 	resourceSvc := service.NewResourceService(cfg.FileRoot)
 	roleSvc := service.NewRoleService(roleRepo, resourceSvc)
@@ -87,7 +87,7 @@ func New() (*Server, error) {
 		"/api/resource",
 		"/api/speedtest",
 		"/api/pc/stream",
-		"/api/cmd/sync/stream",
+		"/api/cmd/",
 		"/api/transfer",
 	})))
 	r.POST("/api/auth/register", authHandler.Register)
@@ -117,9 +117,10 @@ func New() (*Server, error) {
 		r.DELETE("/api/transfer/file/:id", middleware.AuthRequired(authSvc), transferHandler.Delete)
 	}
 	if cfg.CmdSkipAuth {
-		r.POST("/api/cmd/:type", commandHandler.Run)
-		r.POST("/api/cmd/sync/start", commandHandler.StartSync)
-		r.GET("/api/cmd/sync/stream", commandHandler.StreamSync)
+		// /api/cmd/sync/start and /api/cmd/sync/stream are covered by :name.
+		r.POST("/api/cmd/:name/start", commandHandler.Start)
+		r.GET("/api/cmd/:name/stream", commandHandler.Stream)
+		r.POST("/api/cmd/:name", commandHandler.Run)
 		r.GET("/api/pc", monitorHandler.GetPC)
 		r.GET("/api/pc/stream", monitorHandler.StreamPC)
 		r.GET("/api/speedtest/ping", speedTestHandler.Ping)
@@ -127,7 +128,7 @@ func New() (*Server, error) {
 		r.POST("/api/speedtest/upload", speedTestHandler.Upload)
 	} else {
 		r.GET("/api/pc/stream", middleware.AuthHeaderOrQueryRequired(authSvc), monitorHandler.StreamPC)
-		r.GET("/api/cmd/sync/stream", middleware.AuthHeaderOrQueryRequired(authSvc), commandHandler.StreamSync)
+		r.GET("/api/cmd/:name/stream", middleware.AuthHeaderOrQueryRequired(authSvc), commandHandler.Stream)
 	}
 
 	api := r.Group("/api")
@@ -136,8 +137,8 @@ func New() (*Server, error) {
 	api.POST("/auth/logout", authHandler.Logout)
 	api.POST("/auth/password", authHandler.ChangePassword)
 	if !cfg.CmdSkipAuth {
-		api.POST("/cmd/:type", commandHandler.Run)
-		api.POST("/cmd/sync/start", commandHandler.StartSync)
+		api.POST("/cmd/:name/start", commandHandler.Start)
+		api.POST("/cmd/:name", commandHandler.Run)
 		api.GET("/pc", monitorHandler.GetPC)
 	}
 	api.POST("/resource", resourceHandler.Upload)

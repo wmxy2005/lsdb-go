@@ -1,4 +1,4 @@
-import { getSyncTaskStreamUrl, startSyncTask, type SyncItemParams } from '@/api/cmd';
+import { getCommandTaskStreamUrl, startCommandTask, type SyncItemParams } from '@/api/cmd';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -107,7 +107,7 @@ export function ConsoleDialog({
         },
       ]);
 
-      const res = await startSyncTask(syncTarget);
+      const res = await startCommandTask('sync', syncTarget);
       if (!active) return;
 
       if (!res.success || !res.data?.processId) {
@@ -118,7 +118,7 @@ export function ConsoleDialog({
         return;
       }
 
-      es = new EventSource(getSyncTaskStreamUrl(res.data.processId), { withCredentials: true });
+      es = new EventSource(getCommandTaskStreamUrl('sync', res.data.processId), { withCredentials: true });
 
       const handleEvent = (eventType: 'log' | 'done' | 'error') => (event: MessageEvent) => {
         let payload: SyncStreamPayload | null = null;

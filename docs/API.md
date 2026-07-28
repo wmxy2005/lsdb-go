@@ -274,12 +274,26 @@ erDiagram
 #### DELETE /api/resource（需鉴权）
 - 说明：删除指定资源文件。
 
-### 2.6 系统命令 Command（需鉴权，仅 Windows）
+### 2.6 系统命令 Command（需鉴权）
 
-#### POST /api/cmd/:type（需鉴权）
-- `:type` 可为 `shutdown` / `restart` / `opendir`。
+命令按 `name` 调用 `LSDB_CMD_SCRIPT_DIR/{GOOS}/{name}{.ps1|.sh}` 下的脚本（默认 `./scripts`）。Windows 使用 PowerShell，Linux/macOS 使用 `/bin/sh`。缺少对应 OS 子目录或脚本 → HTTP **400**。
+
+内置 name：`shutdown` / `restart` / `opendir` / `sync`。每个 name 均支持同步与异步。
+
+#### POST /api/cmd/:name（同步，需鉴权）
+- 阻塞等待脚本结束，成功时 `data` 为脚本输出文本。
 - `opendir` 需查询参数 `path`（相对 `LSDB_FILE_ROOT`，禁止 `..`/绝对路径，须为已存在目录）。
-- 非 Windows 平台 → HTTP **400**，`success: false`。
+- `sync` 需 `base`、`item`；`category` 可选。
+
+#### POST /api/cmd/:name/start（异步启动，需鉴权）
+- 立即返回 `{ processId }`，后台执行脚本。
+- 查询参数与同步接口相同（`opendir`/`sync` 等）。
+
+#### GET /api/cmd/:name/stream（异步流，需鉴权）
+- SSE 推送任务输出。查询参数：`processId`（必填）。
+- 浏览器 `EventSource` 需通过 `?token=<jwt>` 传 Token（`LSDB_CMD_SKIP_AUTH=true` 时可省略）。
+- 事件：`log` / `done` / `error`（JSON：`time`、`text`/`message`）。
+- `/api/cmd/sync/start` 与 `/api/cmd/sync/stream` 仍可用（`:name=sync`）。
 
 #### GET /api/pc（需鉴权）
 - 说明：返回整机 CPU 占用率与网络速度缓存，保留为监控调试与兼容接口。

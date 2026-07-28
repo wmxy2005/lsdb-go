@@ -17,12 +17,23 @@ func NewCommandHandler(commands *service.CommandService) *CommandHandler {
 	return &CommandHandler{commands: commands}
 }
 
-func (h *CommandHandler) Run(c *gin.Context) {
-	output, err := h.commands.RunWithArgs(c.Param("type"), c.Query("path"), service.SyncArgs{
+func (h *CommandHandler) commandName(c *gin.Context) string {
+	if name := c.Param("name"); name != "" {
+		return name
+	}
+	return c.Param("type")
+}
+
+func (h *CommandHandler) syncArgs(c *gin.Context) service.SyncArgs {
+	return service.SyncArgs{
 		Base:     c.Query("base"),
 		Category: c.Query("category"),
 		Item:     c.Query("item"),
-	})
+	}
+}
+
+func (h *CommandHandler) Run(c *gin.Context) {
+	output, err := h.commands.RunWithArgs(h.commandName(c), c.Query("path"), h.syncArgs(c))
 	if err != nil {
 		response.FailErr(c, err)
 		return
@@ -30,12 +41,8 @@ func (h *CommandHandler) Run(c *gin.Context) {
 	response.OK(c, output)
 }
 
-func (h *CommandHandler) StartSync(c *gin.Context) {
-	result, err := h.commands.StartSyncTask(service.SyncArgs{
-		Base:     c.Query("base"),
-		Category: c.Query("category"),
-		Item:     c.Query("item"),
-	})
+func (h *CommandHandler) Start(c *gin.Context) {
+	result, err := h.commands.StartCommandTask(h.commandName(c), c.Query("path"), h.syncArgs(c))
 	if err != nil {
 		response.FailErr(c, err)
 		return
@@ -43,14 +50,14 @@ func (h *CommandHandler) StartSync(c *gin.Context) {
 	response.OK(c, result)
 }
 
-func (h *CommandHandler) StreamSync(c *gin.Context) {
+func (h *CommandHandler) Stream(c *gin.Context) {
 	flusher, ok := c.Writer.(http.Flusher)
 	if !ok {
 		response.Fail(c, http.StatusInternalServerError, 500, "streaming unsupported")
 		return
 	}
 
-	replay, ch, cancel, err := h.commands.SubscribeSyncTask(c.Query("processId"))
+	replay, ch, cancel, err := h.commands.SubscribeCommandTask(c.Query("processId"))
 	if err != nil {
 		response.FailErr(c, err)
 		return
@@ -65,7 +72,7 @@ func (h *CommandHandler) StreamSync(c *gin.Context) {
 	flusher.Flush()
 
 	for _, event := range replay {
-		if !writeSyncTaskEvent(c, flusher, event) {
+		if !writeCommandTaskEvent(c, flusher, event) {
 			return
 		}
 	}
@@ -81,14 +88,14 @@ func (h *CommandHandler) StreamSync(c *gin.Context) {
 			if !ok {
 				return
 			}
-			if !writeSyncTaskEvent(c, flusher, event) {
+			if !writeCommandTaskEvent(c, flusher, event) {
 				return
 			}
 		}
 	}
 }
 
-func writeSyncTaskEvent(c *gin.Context, flusher http.Flusher, event service.SyncTaskEvent) bool {
+func writeCommandTaskEvent(c *gin.Context, flusher http.Flusher, event service.CommandTaskEvent) bool {
 	payload, err := json.Marshal(event.Data)
 	if err != nil {
 		return false

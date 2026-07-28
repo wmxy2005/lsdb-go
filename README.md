@@ -65,8 +65,8 @@
 - 公开读取媒体文件（图片/视频），支持 Range 流式请求与默认兜底图（`force=true`）
 - 鉴权后上传 / 删除资源文件，路径穿越防护
 
-**系统命令（Command，仅 Windows）**
-- 打开资源目录（`opendir`，限制在 `LSDB_FILE_ROOT` 内）、关机 / 重启主机
+**系统命令（Command）**
+- 按 OS 子目录脚本执行：打开资源目录（`opendir`，限制在 `LSDB_FILE_ROOT` 内）、关机 / 重启主机、同步等；支持同步与异步（SSE）
 
 **前端能力**
 - 多语言（zh-CN / en-US）、响应式布局、ProComponents 表单搜索

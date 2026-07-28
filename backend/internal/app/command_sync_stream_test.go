@@ -5,16 +5,42 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
+
+func setCommandScriptDir(t *testing.T) {
+	t.Helper()
+	scriptDir := t.TempDir()
+	ext := ".ps1"
+	osName := runtime.GOOS
+	if osName != "windows" {
+		ext = ".sh"
+	}
+	dir := filepath.Join(scriptDir, osName)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "sync"+ext)
+	content := "echo sync-test\n"
+	if osName == "windows" {
+		content = "Write-Output 'sync-test'\n"
+	}
+	if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LSDB_CMD_SCRIPT_DIR", scriptDir)
+}
 
 func TestSyncStreamRequiresQueryToken(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("LSDB_DB_PATH", filepath.Join(tmp, "test.db"))
 	t.Setenv("LSDB_FILE_ROOT", filepath.Join(tmp, "files"))
 	t.Setenv("LSDB_JWT_SECRET", "test-secret")
+	setCommandScriptDir(t)
 	srv, err := New()
 	if err != nil {
 		t.Fatal(err)
@@ -34,6 +60,7 @@ func TestSyncStartRequiresAuth(t *testing.T) {
 	t.Setenv("LSDB_DB_PATH", filepath.Join(tmp, "test.db"))
 	t.Setenv("LSDB_FILE_ROOT", filepath.Join(tmp, "files"))
 	t.Setenv("LSDB_JWT_SECRET", "test-secret")
+	setCommandScriptDir(t)
 	srv, err := New()
 	if err != nil {
 		t.Fatal(err)
@@ -53,6 +80,7 @@ func TestSyncStartValidationAndUnknownProcess(t *testing.T) {
 	t.Setenv("LSDB_DB_PATH", filepath.Join(tmp, "test.db"))
 	t.Setenv("LSDB_FILE_ROOT", filepath.Join(tmp, "files"))
 	t.Setenv("LSDB_JWT_SECRET", "test-secret")
+	setCommandScriptDir(t)
 	srv, err := New()
 	if err != nil {
 		t.Fatal(err)
@@ -83,6 +111,7 @@ func TestSyncStreamGzipExcluded(t *testing.T) {
 	t.Setenv("LSDB_FILE_ROOT", filepath.Join(tmp, "files"))
 	t.Setenv("LSDB_JWT_SECRET", "test-secret")
 	t.Setenv("LSDB_CMD_SKIP_AUTH", "true")
+	setCommandScriptDir(t)
 	srv, err := New()
 	if err != nil {
 		t.Fatal(err)
@@ -120,6 +149,7 @@ func TestSyncStreamWithQueryToken(t *testing.T) {
 	t.Setenv("LSDB_DB_PATH", filepath.Join(tmp, "test.db"))
 	t.Setenv("LSDB_FILE_ROOT", filepath.Join(tmp, "files"))
 	t.Setenv("LSDB_JWT_SECRET", "test-secret")
+	setCommandScriptDir(t)
 	srv, err := New()
 	if err != nil {
 		t.Fatal(err)

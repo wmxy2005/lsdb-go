@@ -22,7 +22,8 @@ Configuration is loaded from the `.env` file in the current working directory fi
 - `LSDB_FRONTEND_DIST`: frontend build output directory. Empty by default; use `../frontend/dist` to serve the Vite build from the backend.
 - `LSDB_GIN_MODE`: Gin runtime mode. Valid values are `debug`, `release`, and `test`. Empty by default, leaving Gin's normal mode selection unchanged.
 - `LSDB_JWT_SECRET`: JWT signing secret, default development value.
-- `LSDB_CMD_SKIP_AUTH`: skip authentication for command, monitor, and speed test endpoints, default `false`. When set to `true`, `/api/cmd/:type`, `/api/pc`, and `/api/speedtest/*` are exposed without authentication; keep it disabled outside local or trusted environments.
+- `LSDB_CMD_SKIP_AUTH`: skip authentication for command, monitor, and speed test endpoints, default `false`. When set to `true`, `/api/cmd/:name`, `/api/pc`, and `/api/speedtest/*` are exposed without authentication; keep it disabled outside local or trusted environments.
+- `LSDB_CMD_SCRIPT_DIR`: root directory for OS command scripts, default `./scripts`. Scripts are resolved as `{dir}/{GOOS}/{name}.ps1` on Windows or `{dir}/{GOOS}/{name}.sh` on Linux/macOS.
 - `AUTO_RUN_SERVER`: desktop app option. When set to `true`, the desktop app starts `server.exe` automatically.
 - `AUTO_RUN_MINIMIZE`: desktop app option. When set to `true`, the desktop app starts minimized to the system tray.
 

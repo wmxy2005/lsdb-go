@@ -20,6 +20,7 @@ type Config struct {
 	JWTExpireDays      int
 	JWTRefreshDays     int
 	CmdSkipAuth        bool
+	CmdScriptDir       string
 	MonitorIdleTimeout time.Duration
 	CORSOrigins        []string
 }
@@ -39,6 +40,7 @@ func Load() Config {
 		JWTExpireDays:      envIntDefault(env, "LSDB_JWT_EXPIRE_DAYS", 7),
 		JWTRefreshDays:     envIntDefault(env, "LSDB_JWT_REFRESH_DAYS", 2),
 		CmdSkipAuth:        envBoolDefault(env, "LSDB_CMD_SKIP_AUTH", false),
+		CmdScriptDir:       envDefault(env, "LSDB_CMD_SCRIPT_DIR", "./scripts"),
 		MonitorIdleTimeout: envDurationDefault(env, "LSDB_MONITOR_IDLE_TIMEOUT", 30*time.Second),
 		CORSOrigins:        envStringSliceDefault(env, "LSDB_CORS_ORIGINS", nil),
 	}

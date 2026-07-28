@@ -25,6 +25,7 @@
 | `LSDB_JWT_EXPIRE_DAYS` | `7` | Token 有效期（天） |
 | `LSDB_JWT_REFRESH_DAYS` | `2` | 签发超过该天数后访问 `/auth/current` 触发续期 |
 | `LSDB_CORS_ORIGINS` | 空 | 逗号分隔的允许跨域来源；非空时启用 CORS（开发时可设为 `http://localhost:5173,http://127.0.0.1:5173`）；生产留空或由后端托管前端 |
+| `LSDB_CMD_SCRIPT_DIR` | `./scripts` | 系统命令脚本根目录；实际脚本位于 `{dir}/{GOOS}/{name}.ps1`（Windows）或 `.sh`（Linux/macOS） |
 | `AUTO_RUN_SERVER` | 无（false） | 桌面端读取：`true` 则启动桌面端时自动拉起后端 |
 | `AUTO_RUN_MINIMIZE` | 无（false） | 桌面端读取：`true` 则启动后隐藏主界面，仅驻留系统托盘 |
 
@@ -40,6 +41,7 @@ LSDB_GIN_MODE=release
 LSDB_JWT_SECRET=dev-secret-change-me
 LSDB_JWT_EXPIRE_DAYS=7
 LSDB_JWT_REFRESH_DAYS=2
+LSDB_CMD_SCRIPT_DIR=./scripts
 LSDB_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 AUTO_RUN_SERVER=true
 AUTO_RUN_MINIMIZE=true

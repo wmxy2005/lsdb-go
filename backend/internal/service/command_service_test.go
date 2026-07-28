@@ -29,29 +29,65 @@ func (r *fakeCommandRunner) Run(name string, args ...string) (string, error) {
 	return r.output, r.err
 }
 
+func writeOSScripts(t *testing.T, scriptDir, osName string, names ...string) {
+	t.Helper()
+	ext := ".ps1"
+	if osName != "windows" {
+		ext = ".sh"
+	}
+	dir := filepath.Join(scriptDir, osName)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		path := filepath.Join(dir, name+ext)
+		if err := os.WriteFile(path, []byte("# test script\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestCommandServiceRun(t *testing.T) {
 	t.Run("shutdown", func(t *testing.T) {
 		runner := &fakeCommandRunner{}
-		svc := NewCommandServiceWithRunner(t.TempDir(), "windows", runner)
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "windows", "shutdown")
+		svc := NewCommandServiceWithRunner(t.TempDir(), scriptDir, "windows", runner)
 		if err := svc.Run("shutdown", ""); err != nil {
 			t.Fatal(err)
 		}
-		assertCommandCall(t, runner, "shutdown", []string{"-s", "-f", "-t", "0"})
+		scriptPath, err := filepath.Abs(filepath.Join(scriptDir, "windows", "shutdown.ps1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertCommandCall(t, runner, "powershell", []string{
+			"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath,
+		})
 	})
 
 	t.Run("restart", func(t *testing.T) {
 		runner := &fakeCommandRunner{}
-		svc := NewCommandServiceWithRunner(t.TempDir(), "windows", runner)
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "windows", "restart")
+		svc := NewCommandServiceWithRunner(t.TempDir(), scriptDir, "windows", runner)
 		if err := svc.Run("restart", ""); err != nil {
 			t.Fatal(err)
 		}
-		assertCommandCall(t, runner, "shutdown", []string{"-r", "-f", "-t", "0"})
+		scriptPath, err := filepath.Abs(filepath.Join(scriptDir, "windows", "restart.ps1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertCommandCall(t, runner, "powershell", []string{
+			"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath,
+		})
 	})
 
 	t.Run("opendir", func(t *testing.T) {
 		runner := &fakeCommandRunner{}
 		fileRoot := t.TempDir()
-		svc := NewCommandServiceWithRunner(fileRoot, "windows", runner)
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "windows", "opendir")
+		svc := NewCommandServiceWithRunner(fileRoot, scriptDir, "windows", runner)
 		dir := filepath.Join(fileRoot, "wallpaper", "4k")
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -63,12 +99,20 @@ func TestCommandServiceRun(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		assertCommandCall(t, runner, "explorer", []string{abs})
+		scriptPath, err := filepath.Abs(filepath.Join(scriptDir, "windows", "opendir.ps1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertCommandCall(t, runner, "powershell", []string{
+			"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath, "-Path", abs,
+		})
 	})
 
 	t.Run("opendir missing path", func(t *testing.T) {
 		runner := &fakeCommandRunner{}
-		svc := NewCommandServiceWithRunner(t.TempDir(), "windows", runner)
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "windows", "opendir")
+		svc := NewCommandServiceWithRunner(t.TempDir(), scriptDir, "windows", runner)
 		if err := svc.Run("opendir", " "); !errors.Is(err, ErrMissingPath) {
 			t.Fatalf("err = %v", err)
 		}
@@ -77,7 +121,9 @@ func TestCommandServiceRun(t *testing.T) {
 
 	t.Run("opendir invalid path", func(t *testing.T) {
 		runner := &fakeCommandRunner{}
-		svc := NewCommandServiceWithRunner(t.TempDir(), "windows", runner)
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "windows", "opendir")
+		svc := NewCommandServiceWithRunner(t.TempDir(), scriptDir, "windows", runner)
 		if err := svc.Run("opendir", "missing"); !errors.Is(err, ErrInvalidPath) {
 			t.Fatalf("err = %v", err)
 		}
@@ -87,7 +133,9 @@ func TestCommandServiceRun(t *testing.T) {
 	t.Run("opendir file path", func(t *testing.T) {
 		runner := &fakeCommandRunner{}
 		fileRoot := t.TempDir()
-		svc := NewCommandServiceWithRunner(fileRoot, "windows", runner)
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "windows", "opendir")
+		svc := NewCommandServiceWithRunner(fileRoot, scriptDir, "windows", runner)
 		path := filepath.Join(fileRoot, "file.txt")
 		if err := os.WriteFile(path, []byte("file"), 0o644); err != nil {
 			t.Fatal(err)
@@ -100,7 +148,9 @@ func TestCommandServiceRun(t *testing.T) {
 
 	t.Run("opendir unsafe path", func(t *testing.T) {
 		runner := &fakeCommandRunner{}
-		svc := NewCommandServiceWithRunner(t.TempDir(), "windows", runner)
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "windows", "opendir")
+		svc := NewCommandServiceWithRunner(t.TempDir(), scriptDir, "windows", runner)
 		if err := svc.Run("opendir", "../outside"); !errors.Is(err, ErrUnsafePath) {
 			t.Fatalf("err = %v", err)
 		}
@@ -109,7 +159,9 @@ func TestCommandServiceRun(t *testing.T) {
 
 	t.Run("sync", func(t *testing.T) {
 		runner := &fakeCommandRunner{output: "sync ok"}
-		svc := NewCommandServiceWithRunner(t.TempDir(), "windows", runner)
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "windows", "sync")
+		svc := NewCommandServiceWithRunner(t.TempDir(), scriptDir, "windows", runner)
 		output, err := svc.RunWithArgs("sync", "", SyncArgs{
 			Base:     "base",
 			Category: "category",
@@ -121,18 +173,21 @@ func TestCommandServiceRun(t *testing.T) {
 		if output != "sync ok" {
 			t.Fatalf("output = %q", output)
 		}
+		scriptPath, err := filepath.Abs(filepath.Join(scriptDir, "windows", "sync.ps1"))
+		if err != nil {
+			t.Fatal(err)
+		}
 		assertCommandCall(t, runner, "powershell", []string{
-			"-NoProfile",
-			"-ExecutionPolicy",
-			"Bypass",
-			"-Command",
-			"& 'D:\\src\\lsdb-from\\download_media_item.ps1' -CondaEnv base --base 'base' --category 'category' --item 'item-001'",
+			"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath,
+			"-Base", "base", "-Category", "category", "-Item", "item-001",
 		})
 	})
 
 	t.Run("sync missing base", func(t *testing.T) {
 		runner := &fakeCommandRunner{}
-		svc := NewCommandServiceWithRunner(t.TempDir(), "windows", runner)
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "windows", "sync")
+		svc := NewCommandServiceWithRunner(t.TempDir(), scriptDir, "windows", runner)
 		_, err := svc.RunWithArgs("sync", "", SyncArgs{
 			Category: "category",
 			Item:     "item-001",
@@ -145,7 +200,9 @@ func TestCommandServiceRun(t *testing.T) {
 
 	t.Run("sync optional category", func(t *testing.T) {
 		runner := &fakeCommandRunner{output: "sync ok"}
-		svc := NewCommandServiceWithRunner(t.TempDir(), "windows", runner)
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "windows", "sync")
+		svc := NewCommandServiceWithRunner(t.TempDir(), scriptDir, "windows", runner)
 		output, err := svc.RunWithArgs("sync", "", SyncArgs{
 			Base: "base",
 			Item: "item-001",
@@ -156,18 +213,21 @@ func TestCommandServiceRun(t *testing.T) {
 		if output != "sync ok" {
 			t.Fatalf("output = %q", output)
 		}
+		scriptPath, err := filepath.Abs(filepath.Join(scriptDir, "windows", "sync.ps1"))
+		if err != nil {
+			t.Fatal(err)
+		}
 		assertCommandCall(t, runner, "powershell", []string{
-			"-NoProfile",
-			"-ExecutionPolicy",
-			"Bypass",
-			"-Command",
-			"& 'D:\\src\\lsdb-from\\download_media_item.ps1' -CondaEnv base --base 'base' --item 'item-001'",
+			"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath,
+			"-Base", "base", "-Item", "item-001",
 		})
 	})
 
 	t.Run("sync missing item", func(t *testing.T) {
 		runner := &fakeCommandRunner{}
-		svc := NewCommandServiceWithRunner(t.TempDir(), "windows", runner)
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "windows", "sync")
+		svc := NewCommandServiceWithRunner(t.TempDir(), scriptDir, "windows", runner)
 		_, err := svc.RunWithArgs("sync", "", SyncArgs{
 			Base:     "base",
 			Category: "category",
@@ -180,7 +240,9 @@ func TestCommandServiceRun(t *testing.T) {
 
 	t.Run("sync unsafe value", func(t *testing.T) {
 		runner := &fakeCommandRunner{}
-		svc := NewCommandServiceWithRunner(t.TempDir(), "windows", runner)
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "windows", "sync")
+		svc := NewCommandServiceWithRunner(t.TempDir(), scriptDir, "windows", runner)
 		_, err := svc.RunWithArgs("sync", "", SyncArgs{
 			Base:     "base",
 			Category: "../actress",
@@ -195,7 +257,9 @@ func TestCommandServiceRun(t *testing.T) {
 	t.Run("sync runner error exposes output", func(t *testing.T) {
 		runErr := errors.New("exit status 1")
 		runner := &fakeCommandRunner{output: "boom", err: runErr}
-		svc := NewCommandServiceWithRunner(t.TempDir(), "windows", runner)
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "windows", "sync")
+		svc := NewCommandServiceWithRunner(t.TempDir(), scriptDir, "windows", runner)
 		output, err := svc.RunWithArgs("sync", "", SyncArgs{
 			Base:     "base",
 			Category: "category",
@@ -214,28 +278,53 @@ func TestCommandServiceRun(t *testing.T) {
 		if !errors.Is(err, runErr) {
 			t.Fatalf("err = %v", err)
 		}
+		scriptPath, err := filepath.Abs(filepath.Join(scriptDir, "windows", "sync.ps1"))
+		if err != nil {
+			t.Fatal(err)
+		}
 		assertCommandCall(t, runner, "powershell", []string{
-			"-NoProfile",
-			"-ExecutionPolicy",
-			"Bypass",
-			"-Command",
-			"& 'D:\\src\\lsdb-from\\download_media_item.ps1' -CondaEnv base --base 'base' --category 'category' --item 'item-001'",
+			"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath,
+			"-Base", "base", "-Category", "category", "-Item", "item-001",
 		})
 	})
 
 	t.Run("unsupported command", func(t *testing.T) {
 		runner := &fakeCommandRunner{}
-		svc := NewCommandServiceWithRunner(t.TempDir(), "windows", runner)
+		svc := NewCommandServiceWithRunner(t.TempDir(), t.TempDir(), "windows", runner)
 		if err := svc.Run("unknown", ""); !errors.Is(err, ErrUnsupportedCommand) {
 			t.Fatalf("err = %v", err)
 		}
 		assertNoCommandCalls(t, runner)
 	})
 
-	t.Run("unsupported platform", func(t *testing.T) {
+	t.Run("linux uses sh", func(t *testing.T) {
 		runner := &fakeCommandRunner{}
-		svc := NewCommandServiceWithRunner(t.TempDir(), "linux", runner)
-		if err := svc.Run("shutdown", ""); !errors.Is(err, ErrUnsupportedPlatform) {
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "linux", "shutdown")
+		svc := NewCommandServiceWithRunner(t.TempDir(), scriptDir, "linux", runner)
+		if err := svc.Run("shutdown", ""); err != nil {
+			t.Fatal(err)
+		}
+		scriptPath, err := filepath.Abs(filepath.Join(scriptDir, "linux", "shutdown.sh"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertCommandCall(t, runner, "/bin/sh", []string{scriptPath})
+	})
+
+	t.Run("missing script on linux", func(t *testing.T) {
+		runner := &fakeCommandRunner{}
+		svc := NewCommandServiceWithRunner(t.TempDir(), t.TempDir(), "linux", runner)
+		if err := svc.Run("shutdown", ""); !errors.Is(err, ErrUnsupportedCommand) {
+			t.Fatalf("err = %v", err)
+		}
+		assertNoCommandCalls(t, runner)
+	})
+
+	t.Run("illegal name", func(t *testing.T) {
+		runner := &fakeCommandRunner{}
+		svc := NewCommandServiceWithRunner(t.TempDir(), t.TempDir(), "windows", runner)
+		if err := svc.Run("../shutdown", ""); !errors.Is(err, ErrUnsupportedCommand) {
 			t.Fatalf("err = %v", err)
 		}
 		assertNoCommandCalls(t, runner)
@@ -244,11 +333,28 @@ func TestCommandServiceRun(t *testing.T) {
 	t.Run("runner error", func(t *testing.T) {
 		startErr := errors.New("start failed")
 		runner := &fakeCommandRunner{err: startErr}
-		svc := NewCommandServiceWithRunner(t.TempDir(), "windows", runner)
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "windows", "shutdown")
+		svc := NewCommandServiceWithRunner(t.TempDir(), scriptDir, "windows", runner)
 		if err := svc.Run("shutdown", ""); !errors.Is(err, startErr) {
 			t.Fatalf("err = %v", err)
 		}
-		assertCommandCall(t, runner, "shutdown", []string{"-s", "-f", "-t", "0"})
+		scriptPath, err := filepath.Abs(filepath.Join(scriptDir, "windows", "shutdown.ps1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertCommandCall(t, runner, "powershell", []string{
+			"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath,
+		})
+	})
+
+	t.Run("unsupported platform", func(t *testing.T) {
+		runner := &fakeCommandRunner{}
+		svc := NewCommandServiceWithRunner(t.TempDir(), t.TempDir(), "freebsd", runner)
+		if err := svc.Run("shutdown", ""); !errors.Is(err, ErrUnsupportedPlatform) {
+			t.Fatalf("err = %v", err)
+		}
+		assertNoCommandCalls(t, runner)
 	})
 }
 
