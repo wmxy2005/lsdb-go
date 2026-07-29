@@ -1,16 +1,39 @@
-import { getCommandTaskStreamUrl, startCommandTask, type SyncItemParams } from '@/api/cmd';
+import {
+  cancelCommandTask,
+  getCommandTaskStreamUrl,
+  startCommandTask,
+  type SyncItemParams,
+} from '@/api/cmd';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
-import { CheckCircle2, LoaderCircle, Maximize2, Minimize2, ServerCrash, TerminalSquare } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { CheckCircle2, LoaderCircle, Maximize2, Minimize2, ServerCrash, Square, TerminalSquare } from 'lucide-react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 
 type LogLine = { time: string; text: string; type?: 'success' | 'error' };
 type SyncStreamPayload = { time?: string; text?: string; message?: string };
 type ConsoleStatus = 'idle' | 'running' | 'success' | 'error';
+
+export type CommandTaskRef = {
+  name: string;
+  processId: string;
+  label?: string;
+  syncTarget?: SyncItemParams;
+};
+
+export type ConsoleHistory = {
+  name: string;
+  status: 'ok' | 'error';
+  message: string;
+  lastRunAt?: string;
+  syncTarget?: SyncItemParams;
+};
+
+const GENERIC_DONE_MESSAGE = 'Command complete';
 
 function appendOutputLines(
   prev: LogLine[],
@@ -31,12 +54,16 @@ function appendOutputLines(
   return [...prev, ...parts.map((part) => ({ time, text: part, type }))];
 }
 
+function hasScriptLogLines(lines: LogLine[], bootstrapText: string) {
+  return lines.some((line) => !line.type && line.text !== bootstrapText);
+}
+
 function statusPresentation(t: ReturnType<typeof useTranslation>['t'], status: ConsoleStatus) {
   switch (status) {
     case 'running':
       return {
         label: t('sync.status.running', 'Running'),
-        description: t('sync.description.running', 'Streaming live output from the sync task.'),
+        description: t('sync.description.running', 'Streaming live output from the task.'),
         icon: <LoaderCircle className="size-3.5 animate-spin" />,
         badgeClassName:
           'border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
@@ -45,7 +72,7 @@ function statusPresentation(t: ReturnType<typeof useTranslation>['t'], status: C
     case 'success':
       return {
         label: t('sync.status.completed', 'Completed'),
-        description: t('sync.description.completed', 'The sync task finished successfully.'),
+        description: t('sync.description.completed', 'The task finished successfully.'),
         icon: <CheckCircle2 className="size-3.5" />,
         badgeClassName:
           'border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
@@ -54,7 +81,7 @@ function statusPresentation(t: ReturnType<typeof useTranslation>['t'], status: C
     case 'error':
       return {
         label: t('sync.status.failed', 'Failed'),
-        description: t('sync.description.failed', 'The sync task ended with an error.'),
+        description: t('sync.description.failed', 'The task ended with an error.'),
         icon: <ServerCrash className="size-3.5" />,
         badgeClassName:
           'border-destructive/20 bg-destructive/10 text-destructive dark:text-red-300',
@@ -72,103 +99,243 @@ function statusPresentation(t: ReturnType<typeof useTranslation>['t'], status: C
   }
 }
 
+function attachTaskStream(
+  commandName: string,
+  processId: string,
+  {
+    active,
+    setLines,
+    setRunning,
+    setStatus,
+    setActiveTask,
+    setAborting,
+    bootstrapText,
+    doneText,
+    failedText,
+    abortedText,
+  }: {
+    active: () => boolean;
+    setLines: Dispatch<SetStateAction<LogLine[]>>;
+    setRunning: (v: boolean) => void;
+    setStatus: (v: ConsoleStatus) => void;
+    setActiveTask: (v: CommandTaskRef | null) => void;
+    setAborting: (v: boolean) => void;
+    bootstrapText: string;
+    doneText: string;
+    failedText: string;
+    abortedText: string;
+  },
+) {
+  let terminal = false;
+  const es = new EventSource(getCommandTaskStreamUrl(commandName, processId), {
+    withCredentials: true,
+  });
+
+  const finish = (status: ConsoleStatus) => {
+    terminal = true;
+    setRunning(false);
+    setAborting(false);
+    setActiveTask(null);
+    setStatus(status);
+    es.close();
+  };
+
+  const handleEvent = (eventType: 'log' | 'done' | 'error') => (event: MessageEvent) => {
+    let payload: SyncStreamPayload | null = null;
+    try {
+      payload = JSON.parse(event.data) as SyncStreamPayload;
+    } catch {
+      return;
+    }
+    if (!active() || !payload) return;
+
+    const time = payload.time || new Date().toLocaleTimeString();
+
+    if (eventType === 'done') {
+      const message = (payload.message ?? '').trim();
+      setLines((prev) => {
+        let next = prev;
+        const shouldDumpMessage =
+          message.length > 0 &&
+          message !== GENERIC_DONE_MESSAGE &&
+          !hasScriptLogLines(prev, bootstrapText);
+        if (shouldDumpMessage) {
+          next = appendOutputLines(next, time, message);
+        }
+        return appendOutputLines(next, time, doneText, 'success');
+      });
+      finish('success');
+      return;
+    }
+
+    const raw = payload.text ?? payload.message ?? '';
+    const text = eventType === 'error' && raw === 'cancelled' ? abortedText : raw;
+    const lineType = eventType === 'log' ? undefined : 'error';
+    setLines((prev) => appendOutputLines(prev, time, text, lineType));
+    if (eventType === 'error') {
+      finish('error');
+    }
+  };
+
+  es.addEventListener('log', handleEvent('log'));
+  es.addEventListener('done', handleEvent('done'));
+  es.addEventListener('error', handleEvent('error'));
+  es.onerror = () => {
+    if (!active() || terminal) return;
+    const finishTime = new Date().toLocaleTimeString();
+    setLines((prev) => appendOutputLines(prev, finishTime, failedText, 'error'));
+    finish('error');
+  };
+
+  return () => {
+    es.close();
+  };
+}
+
+function resolveTarget(
+  syncTarget?: SyncItemParams,
+  commandTask?: CommandTaskRef,
+  history?: ConsoleHistory,
+) {
+  return history?.syncTarget ?? syncTarget ?? commandTask?.syncTarget;
+}
+
+function buildBootstrapText(
+  t: ReturnType<typeof useTranslation>['t'],
+  target: SyncItemParams | undefined,
+  commandName: string,
+) {
+  if (target) {
+    return `${t('sync.inProgress')} ${target.base}/${target.category}/${target.item}`;
+  }
+  return t('sync.starting', {
+    name: commandName,
+    defaultValue: `Running ${commandName}...`,
+  });
+}
+
 export function ConsoleDialog({
   open,
   onOpenChange,
   syncTarget,
+  commandTask,
+  history,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   syncTarget?: SyncItemParams;
+  commandTask?: CommandTaskRef;
+  history?: ConsoleHistory;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [lines, setLines] = useState<LogLine[]>([]);
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState<ConsoleStatus>('idle');
   const [isMaximized, setIsMaximized] = useState(false);
+  const [activeTask, setActiveTask] = useState<CommandTaskRef | null>(null);
+  const [aborting, setAborting] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
+  const displayTarget = resolveTarget(syncTarget, commandTask, history);
+  const displayCommandName = history?.name || commandTask?.name || (syncTarget ? 'sync' : '');
+
   useEffect(() => {
-    if (!open || !syncTarget) return;
+    if (!open) return;
+
     let active = true;
-    let terminal = false;
-    let es: EventSource | null = null;
+    let cleanupStream: (() => void) | undefined;
 
     setLines([]);
+    setActiveTask(null);
+    setAborting(false);
+
+    if (history) {
+      const time = history.lastRunAt
+        ? new Date(history.lastRunAt).toLocaleString(i18n.language)
+        : new Date().toLocaleTimeString();
+      const bootstrap = t('tool.schedule.lastResultBootstrap', {
+        time,
+        defaultValue: `Last run ${time}`,
+      });
+      let next: LogLine[] = [{ time: new Date().toLocaleTimeString(), text: bootstrap }];
+      next = appendOutputLines(
+        next,
+        new Date().toLocaleTimeString(),
+        history.message,
+        history.status === 'error' ? 'error' : undefined,
+      );
+      if (history.status === 'ok') {
+        next = appendOutputLines(next, new Date().toLocaleTimeString(), t('sync.success', 'Completed'), 'success');
+      } else if (!history.message.trim()) {
+        next = appendOutputLines(next, new Date().toLocaleTimeString(), t('sync.failed', 'Failed'), 'error');
+      }
+      setLines(next);
+      setRunning(false);
+      setStatus(history.status === 'ok' ? 'success' : 'error');
+      return () => {
+        active = false;
+        setStatus('idle');
+      };
+    }
+
     setRunning(true);
     setStatus('running');
 
-    (async () => {
-      const now = new Date().toLocaleTimeString();
-      setLines([
-        {
-          time: now,
-          text: `${t('sync.inProgress')} ${syncTarget.base}/${syncTarget.category}/${syncTarget.item}`,
-        },
-      ]);
+    const target = resolveTarget(syncTarget, commandTask);
+    const commandName = commandTask?.name || 'sync';
+    const bootstrapText = buildBootstrapText(t, target, commandName);
 
-      const res = await startCommandTask('sync', syncTarget);
-      if (!active) return;
+    const streamOpts = {
+      active: () => active,
+      setLines,
+      setRunning,
+      setStatus,
+      setActiveTask,
+      setAborting,
+      bootstrapText,
+      doneText: t('sync.success', 'Completed'),
+      failedText: t('sync.failed', 'Failed'),
+      abortedText: t('sync.aborted', 'Aborted'),
+    };
 
-      if (!res.success || !res.data?.processId) {
-        const finishTime = new Date().toLocaleTimeString();
-        setLines((prev) => appendOutputLines(prev, finishTime, res.message ?? t('sync.failed'), 'error'));
-        setRunning(false);
-        setStatus('error');
-        return;
-      }
+    if (commandTask?.processId && commandTask.name) {
+      setLines([{ time: new Date().toLocaleTimeString(), text: bootstrapText }]);
+      setActiveTask({ name: commandTask.name, processId: commandTask.processId });
+      cleanupStream = attachTaskStream(commandTask.name, commandTask.processId, streamOpts);
+    } else if (syncTarget) {
+      (async () => {
+        setLines([{ time: new Date().toLocaleTimeString(), text: bootstrapText }]);
 
-      es = new EventSource(getCommandTaskStreamUrl('sync', res.data.processId), { withCredentials: true });
+        const res = await startCommandTask('sync', syncTarget);
+        if (!active) return;
 
-      const handleEvent = (eventType: 'log' | 'done' | 'error') => (event: MessageEvent) => {
-        let payload: SyncStreamPayload | null = null;
-        try {
-          payload = JSON.parse(event.data) as SyncStreamPayload;
-        } catch {
+        if (!res.success || !res.data?.processId) {
+          const finishTime = new Date().toLocaleTimeString();
+          setLines((prev) =>
+            appendOutputLines(prev, finishTime, res.message ?? t('sync.failed'), 'error'),
+          );
+          setRunning(false);
+          setStatus('error');
           return;
         }
-        if (!active || !payload) return;
 
-        const time = payload.time || new Date().toLocaleTimeString();
-
-        if (eventType === 'done') {
-          setLines((prev) => appendOutputLines(prev, time, t('sync.success', 'Sync complete'), 'success'));
-          setStatus('success');
-        } else {
-          const text = payload.text ?? payload.message ?? '';
-          const lineType = eventType === 'log' ? undefined : 'error';
-          setLines((prev) => appendOutputLines(prev, time, text, lineType));
-          if (eventType === 'error') {
-            setStatus('error');
-          }
-        }
-
-        if (eventType !== 'log') {
-          terminal = true;
-          setRunning(false);
-          es?.close();
-        }
-      };
-
-      es.addEventListener('log', handleEvent('log'));
-      es.addEventListener('done', handleEvent('done'));
-      es.addEventListener('error', handleEvent('error'));
-      es.onerror = () => {
-        if (!active || terminal) return;
-        const finishTime = new Date().toLocaleTimeString();
-        setLines((prev) => appendOutputLines(prev, finishTime, t('sync.failed'), 'error'));
-        setRunning(false);
-        setStatus('error');
-        es?.close();
-      };
-    })();
+        setActiveTask({ name: 'sync', processId: res.data.processId });
+        cleanupStream = attachTaskStream('sync', res.data.processId, streamOpts);
+      })();
+    } else {
+      setRunning(false);
+      setStatus('idle');
+      return;
+    }
 
     return () => {
       active = false;
-      es?.close();
+      cleanupStream?.();
+      setActiveTask(null);
+      setAborting(false);
       setStatus('idle');
     };
-  }, [open, syncTarget, t]);
+  }, [open, syncTarget, commandTask, history, t, i18n.language]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'end' });
@@ -180,20 +347,35 @@ export function ConsoleDialog({
     }
   }, [open]);
 
+  const handleAbort = async () => {
+    if (!activeTask || aborting || !running) return;
+    setAborting(true);
+    const res = await cancelCommandTask(activeTask.name, activeTask.processId);
+    if (!res.success) {
+      setAborting(false);
+      toast.error(res.message ?? t('toast.operationFailed'));
+    }
+  };
+
   const presentation = statusPresentation(t, status);
   const maximizeLabel = t(isMaximized ? 'sync.restore' : 'sync.maximize', isMaximized ? 'Restore' : 'Maximize');
-  const targetRows = syncTarget
+  const title = displayCommandName || t('sync.consoleLabel', 'Task Console');
+  const targetRows = displayTarget
     ? [
-        { label: t('sync.target.base', 'Base'), value: syncTarget.base },
-        { label: t('sync.target.category', 'Category'), value: syncTarget.category },
-        { label: t('sync.target.item', 'Item'), value: syncTarget.item },
+        { label: t('sync.target.base', 'Base'), value: displayTarget.base },
+        { label: t('sync.target.category', 'Category'), value: displayTarget.category },
+        { label: t('sync.target.item', 'Item'), value: displayTarget.item },
       ]
-    : [];
+    : displayCommandName
+      ? [{ label: t('tool.schedule.command', 'Command'), value: displayCommandName }]
+      : [];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
+        onInteractOutside={(e) => e.preventDefault()}
+        onEscapeKeyDown={(e) => e.preventDefault()}
         className={cn(
           'flex h-[calc(100svh-1rem)] w-[calc(100vw-1rem)] max-w-3xl min-w-0 flex-col gap-0 overflow-hidden rounded-lg border-border/40 bg-background/95 p-0 shadow-2xl backdrop-blur-md sm:rounded-xl md:h-auto md:max-h-[calc(100svh-2rem)] md:w-[calc(100vw-2rem)]',
           isMaximized &&
@@ -221,7 +403,7 @@ export function ConsoleDialog({
               </div>
               <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-3">
                 <DialogTitle className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-xl">
-                  {t('sync.title')}
+                  {title}
                 </DialogTitle>
                 <p className="min-w-0 text-xs leading-5 text-muted-foreground sm:flex-1 sm:text-sm">
                   {presentation.description}
@@ -241,7 +423,12 @@ export function ConsoleDialog({
           </div>
 
           {targetRows.length > 0 && (
-            <div className="mt-3 grid min-w-0 gap-1.5 sm:mt-4 sm:grid-cols-3 sm:gap-2">
+            <div
+              className={cn(
+                'mt-3 grid min-w-0 gap-1.5 sm:mt-4 sm:gap-2',
+                targetRows.length >= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-1',
+              )}
+            >
               {targetRows.map((row) => (
                 <div
                   key={row.label}
@@ -331,7 +518,22 @@ export function ConsoleDialog({
           </div>
         </div>
 
-        <div className="flex shrink-0 justify-end border-t border-border/40 bg-zinc-50/60 px-4 py-3 dark:bg-zinc-950/20 md:px-6 md:py-3.5">
+        <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-border/40 bg-zinc-50/60 px-4 py-3 dark:bg-zinc-950/20 sm:flex-row sm:justify-end md:px-6 md:py-3.5">
+          {running && activeTask ? (
+            <Button
+              variant="destructive"
+              disabled={aborting}
+              onClick={() => void handleAbort()}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-4 text-xs font-medium shadow-sm md:w-auto"
+            >
+              {aborting ? (
+                <LoaderCircle className="size-3.5 animate-spin" />
+              ) : (
+                <Square className="size-3.5 fill-current" />
+              )}
+              {t('sync.abort', 'Abort')}
+            </Button>
+          ) : null}
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}

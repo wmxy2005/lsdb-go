@@ -60,8 +60,16 @@ func mapError(err error) (status, code int, msg string) {
 		errors.Is(err, service.ErrInvalidPath),
 		errors.Is(err, service.ErrUnsafePath),
 		errors.Is(err, service.ErrUnsafeValue),
-		errors.Is(err, service.ErrSyncTaskNotFound):
+		errors.Is(err, service.ErrInvalidExtraArg),
+		errors.Is(err, service.ErrSyncTaskNotFound),
+		errors.Is(err, service.ErrInvalidScheduleKind),
+		errors.Is(err, service.ErrMissingRunAt),
+		errors.Is(err, service.ErrInvalidRunAt),
+		errors.Is(err, service.ErrMissingCronExpr),
+		errors.Is(err, service.ErrInvalidCronExpr):
 		return http.StatusBadRequest, 400, err.Error()
+	case errors.Is(err, service.ErrScheduleNotFound):
+		return http.StatusNotFound, 404, err.Error()
 	case errors.Is(err, gorm.ErrDuplicatedKey), isDuplicateConstraint(err):
 		return http.StatusConflict, 409, "conflict"
 	case errors.Is(err, service.ErrTransferPeerNotFound),

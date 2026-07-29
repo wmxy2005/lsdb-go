@@ -79,7 +79,7 @@ func isInMemory(path string) bool {
 // IMPORTANT: bump this by 1 whenever the models passed to AutoMigrate, the
 // itemsFTSDDL, or ensureLegacyTimestampColumns change — otherwise the new
 // migration will be skipped on databases already stamped with the old version.
-const schemaVersion = 6
+const schemaVersion = 9
 
 func Migrate(db *gorm.DB) error {
 	current, err := userVersion(db)
@@ -118,6 +118,7 @@ func Migrate(db *gorm.DB) error {
 		&model.Itemfavi{},
 		&model.Setting{},
 		&model.VisitLog{},
+		&model.CmdSchedule{},
 	); err != nil {
 		return err
 	}

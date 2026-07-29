@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { buildItemsKeywordSearch, loadItemsPageSizePreference, loadItemsSortPreference, seedItemsPageData } from "@/lib/items-page-cache"
 import { addSearchHistoryEntry } from "@/lib/search-history"
 import { useQuery } from "@tanstack/react-query"
-import { Archive, ArrowLeftRight, ArrowRight, BarChart3, FileText, Gauge, Loader2, LogOut, Moon, Search, Sun, Wrench } from "lucide-react"
+import { Archive, ArrowLeftRight, ArrowRight, BarChart3, CalendarClock, FileText, Gauge, Loader2, LogOut, Moon, Search, Sun, Wrench } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router-dom"
@@ -94,6 +94,14 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
       icon: Wrench,
       action: () => navigate("/tool"),
       shortcut: "G T",
+    },
+    {
+      id: "schedules",
+      name: t("commandMenu.schedules"),
+      category: "navigation" as const,
+      icon: CalendarClock,
+      action: () => navigate("/schedules"),
+      shortcut: "G C",
     },
     {
       id: "speedTest",

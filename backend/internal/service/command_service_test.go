@@ -60,9 +60,7 @@ func TestCommandServiceRun(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		assertCommandCall(t, runner, "powershell", []string{
-			"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath,
-		})
+		assertCommandCall(t, runner, "powershell", powershellUTF8Args(scriptPath))
 	})
 
 	t.Run("restart", func(t *testing.T) {
@@ -77,9 +75,7 @@ func TestCommandServiceRun(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		assertCommandCall(t, runner, "powershell", []string{
-			"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath,
-		})
+		assertCommandCall(t, runner, "powershell", powershellUTF8Args(scriptPath))
 	})
 
 	t.Run("opendir", func(t *testing.T) {
@@ -103,9 +99,7 @@ func TestCommandServiceRun(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		assertCommandCall(t, runner, "powershell", []string{
-			"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath, "-Path", abs,
-		})
+		assertCommandCall(t, runner, "powershell", powershellUTF8Args(scriptPath, "-Path", abs))
 	})
 
 	t.Run("opendir missing path", func(t *testing.T) {
@@ -177,10 +171,9 @@ func TestCommandServiceRun(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		assertCommandCall(t, runner, "powershell", []string{
-			"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath,
+		assertCommandCall(t, runner, "powershell", powershellUTF8Args(scriptPath,
 			"-Base", "base", "-Category", "category", "-Item", "item-001",
-		})
+		))
 	})
 
 	t.Run("sync missing base", func(t *testing.T) {
@@ -217,10 +210,9 @@ func TestCommandServiceRun(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		assertCommandCall(t, runner, "powershell", []string{
-			"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath,
+		assertCommandCall(t, runner, "powershell", powershellUTF8Args(scriptPath,
 			"-Base", "base", "-Item", "item-001",
-		})
+		))
 	})
 
 	t.Run("sync missing item", func(t *testing.T) {
@@ -282,10 +274,9 @@ func TestCommandServiceRun(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		assertCommandCall(t, runner, "powershell", []string{
-			"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath,
+		assertCommandCall(t, runner, "powershell", powershellUTF8Args(scriptPath,
 			"-Base", "base", "-Category", "category", "-Item", "item-001",
-		})
+		))
 	})
 
 	t.Run("unsupported command", func(t *testing.T) {
@@ -343,9 +334,7 @@ func TestCommandServiceRun(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		assertCommandCall(t, runner, "powershell", []string{
-			"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath,
-		})
+		assertCommandCall(t, runner, "powershell", powershellUTF8Args(scriptPath))
 	})
 
 	t.Run("unsupported platform", func(t *testing.T) {
@@ -356,6 +345,140 @@ func TestCommandServiceRun(t *testing.T) {
 		}
 		assertNoCommandCalls(t, runner)
 	})
+}
+
+func TestCommandServiceExtraArgs(t *testing.T) {
+	t.Run("custom script with extra args windows", func(t *testing.T) {
+		runner := &fakeCommandRunner{}
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "windows", "my-job")
+		svc := NewCommandServiceWithRunner(t.TempDir(), scriptDir, "windows", runner)
+		_, err := svc.RunWithArgs("my-job", "", SyncArgs{
+			Extra: []ExtraArg{{Name: "Foo", Value: "bar"}, {Name: "Baz_Qux", Value: "1"}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		scriptPath, err := filepath.Abs(filepath.Join(scriptDir, "windows", "my-job.ps1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertCommandCall(t, runner, "powershell", powershellUTF8Args(scriptPath,
+			"-Foo", "bar", "-Baz_Qux", "1",
+		))
+	})
+
+	t.Run("sync appends extra after built-in", func(t *testing.T) {
+		runner := &fakeCommandRunner{}
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "linux", "sync")
+		svc := NewCommandServiceWithRunner(t.TempDir(), scriptDir, "linux", runner)
+		_, err := svc.RunWithArgs("sync", "", SyncArgs{
+			Base: "b", Item: "i",
+			Extra: []ExtraArg{{Name: "Mode", Value: "fast"}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		scriptPath, err := filepath.Abs(filepath.Join(scriptDir, "linux", "sync.sh"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertCommandCall(t, runner, "/bin/sh", []string{
+			scriptPath, "--base", "b", "--item", "i", "--mode", "fast",
+		})
+	})
+
+	t.Run("invalid extra name", func(t *testing.T) {
+		runner := &fakeCommandRunner{}
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "windows", "shutdown")
+		svc := NewCommandServiceWithRunner(t.TempDir(), scriptDir, "windows", runner)
+		_, err := svc.RunWithArgs("shutdown", "", SyncArgs{
+			Extra: []ExtraArg{{Name: "bad name", Value: "x"}},
+		})
+		if !errors.Is(err, ErrInvalidExtraArg) {
+			t.Fatalf("err = %v", err)
+		}
+		assertNoCommandCalls(t, runner)
+	})
+
+	t.Run("unsafe extra value", func(t *testing.T) {
+		runner := &fakeCommandRunner{}
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "windows", "shutdown")
+		svc := NewCommandServiceWithRunner(t.TempDir(), scriptDir, "windows", runner)
+		_, err := svc.RunWithArgs("shutdown", "", SyncArgs{
+			Extra: []ExtraArg{{Name: "Path", Value: "../etc"}},
+		})
+		if !errors.Is(err, ErrUnsafeValue) {
+			t.Fatalf("err = %v", err)
+		}
+		assertNoCommandCalls(t, runner)
+	})
+
+	t.Run("positional only", func(t *testing.T) {
+		runner := &fakeCommandRunner{}
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "windows", "my-job")
+		svc := NewCommandServiceWithRunner(t.TempDir(), scriptDir, "windows", runner)
+		_, err := svc.RunWithArgs("my-job", "", SyncArgs{
+			Extra: []ExtraArg{{Name: "", Value: "alpha"}, {Name: "", Value: "beta"}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		scriptPath, err := filepath.Abs(filepath.Join(scriptDir, "windows", "my-job.ps1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertCommandCall(t, runner, "powershell", powershellUTF8Args(scriptPath, "alpha", "beta"))
+	})
+
+	t.Run("flag and positional mixed", func(t *testing.T) {
+		runner := &fakeCommandRunner{}
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "linux", "my-job")
+		svc := NewCommandServiceWithRunner(t.TempDir(), scriptDir, "linux", runner)
+		_, err := svc.RunWithArgs("my-job", "", SyncArgs{
+			Extra: []ExtraArg{
+				{Name: "Mode", Value: "fast"},
+				{Name: "", Value: "payload"},
+				{Name: "", Value: ""},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		scriptPath, err := filepath.Abs(filepath.Join(scriptDir, "linux", "my-job.sh"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertCommandCall(t, runner, "/bin/sh", []string{
+			scriptPath, "--mode", "fast", "payload",
+		})
+	})
+
+	t.Run("positional unsafe value", func(t *testing.T) {
+		runner := &fakeCommandRunner{}
+		scriptDir := t.TempDir()
+		writeOSScripts(t, scriptDir, "windows", "shutdown")
+		svc := NewCommandServiceWithRunner(t.TempDir(), scriptDir, "windows", runner)
+		_, err := svc.RunWithArgs("shutdown", "", SyncArgs{
+			Extra: []ExtraArg{{Name: "", Value: "a/b"}},
+		})
+		if !errors.Is(err, ErrUnsafeValue) {
+			t.Fatalf("err = %v", err)
+		}
+		assertNoCommandCalls(t, runner)
+	})
+}
+
+func powershellUTF8Args(scriptPath string, scriptArgs ...string) []string {
+	return []string{
+		"-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+		buildPowerShellUTF8Command(scriptPath, scriptArgs),
+	}
 }
 
 func assertCommandCall(t *testing.T, runner *fakeCommandRunner, name string, args []string) {

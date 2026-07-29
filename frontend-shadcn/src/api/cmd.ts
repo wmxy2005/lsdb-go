@@ -51,6 +51,13 @@ export function getCommandTaskStreamUrl(name: string, processId: string) {
   return `${CONFIG.apiUrl}${CONFIG.cmdUrl}${name}/stream?${params.toString()}`;
 }
 
+export async function cancelCommandTask(name: string, processId: string) {
+  return apiRequest<ApiResult<boolean>>(`${CONFIG.apiUrl}${CONFIG.cmdUrl}${name}/cancel`, {
+    method: 'POST',
+    params: { processId },
+  });
+}
+
 export async function startSyncTask(params: SyncItemParams) {
   return startCommandTask('sync', params);
 }
@@ -62,6 +69,84 @@ export function getSyncTaskStreamUrl(processId: string) {
 export async function shutdown(restart: boolean) {
   return apiRequest<ApiResult<string>>(
     `${CONFIG.apiUrl}${CONFIG.cmdUrl}${restart ? 'restart' : 'shutdown'}`,
+    { method: 'POST' },
+  );
+}
+
+export type CmdExtraArg = {
+  name: string;
+  value: string;
+};
+
+export type CmdSchedule = {
+  id: number;
+  name: string;
+  description: string;
+  enabled: boolean;
+  kind: 'once' | 'cron';
+  runAt: string;
+  cronExpr: string;
+  path: string;
+  base: string;
+  category: string;
+  item: string;
+  extraArgs: CmdExtraArg[];
+  onceDone: boolean;
+  lastRunAt: string;
+  lastStatus: string;
+  lastMessage: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CmdScheduleInput = {
+  name: string;
+  description?: string;
+  enabled?: boolean;
+  kind: 'once' | 'cron';
+  runAt?: string;
+  cronExpr?: string;
+  path?: string;
+  base?: string;
+  category?: string;
+  item?: string;
+  extraArgs?: CmdExtraArg[];
+};
+
+export async function listCmdSchedules() {
+  return apiRequest<ApiResult<CmdSchedule[]>>(`${CONFIG.apiUrl}${CONFIG.cmdUrl}schedules`, {
+    method: 'GET',
+  });
+}
+
+export async function createCmdSchedule(input: CmdScheduleInput) {
+  return apiRequest<ApiResult<CmdSchedule>>(`${CONFIG.apiUrl}${CONFIG.cmdUrl}schedules`, {
+    method: 'POST',
+    data: input,
+  });
+}
+
+export async function updateCmdSchedule(id: number, input: CmdScheduleInput) {
+  return apiRequest<ApiResult<CmdSchedule>>(`${CONFIG.apiUrl}${CONFIG.cmdUrl}schedules/${id}`, {
+    method: 'PUT',
+    data: input,
+  });
+}
+
+export async function deleteCmdSchedule(id: number) {
+  return apiRequest<ApiResult<boolean>>(`${CONFIG.apiUrl}${CONFIG.cmdUrl}schedules/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+export type CmdScheduleRunStartResult = {
+  processId: string;
+  name: string;
+};
+
+export async function runCmdScheduleNow(id: number) {
+  return apiRequest<ApiResult<CmdScheduleRunStartResult>>(
+    `${CONFIG.apiUrl}${CONFIG.cmdUrl}schedules/${id}/run`,
     { method: 'POST' },
   );
 }

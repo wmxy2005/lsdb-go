@@ -26,7 +26,7 @@ import {
 
 import { useAuth } from "@/hooks/use-auth"
 
-import { Archive, ArrowLeftRight, BarChart3, ChevronUp, Gauge, KeyRound, LogOut, Wrench } from "lucide-react"
+import { Archive, ArrowLeftRight, BarChart3, CalendarClock, ChevronUp, Gauge, KeyRound, LogOut, Wrench } from "lucide-react"
 
 import { Link, useLocation, useNavigate } from "react-router-dom"
 
@@ -302,6 +302,16 @@ export function AppSidebar() {
                     <span className="font-medium">{t("nav.stats")}</span>
 
                   </DropdownMenuItem>
+
+                  {showCmdFeatures ? (
+                    <DropdownMenuItem onClick={() => navigate("/schedules")} className="rounded-lg py-2 cursor-pointer">
+
+                      <CalendarClock className="mr-2.5 size-4" />
+
+                      <span className="font-medium">{t("nav.schedules")}</span>
+
+                    </DropdownMenuItem>
+                  ) : null}
 
                   <DropdownMenuItem onClick={() => navigate("/change-password")} className="rounded-lg py-2 cursor-pointer">
 

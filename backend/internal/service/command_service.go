@@ -1,7 +1,9 @@
 package service
 
 import (
+	"context"
 	"errors"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,12 +23,14 @@ var (
 	ErrMissingBase         = errors.New("base is required")
 	ErrMissingItem         = errors.New("item is required")
 	ErrUnsafeValue         = errors.New("command arguments contain unsafe path characters")
+	ErrInvalidExtraArg     = errors.New("extra argument name is invalid")
 	ErrMissingProcessID    = errors.New("processId is required")
 	ErrSyncTaskNotFound    = errors.New("sync task not found")
 	ErrCommandTaskNotFound = ErrSyncTaskNotFound
 )
 
 var commandNamePattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+var extraArgNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
 
 type CommandRunner interface {
 	Start(name string, args ...string) error
@@ -34,23 +38,35 @@ type CommandRunner interface {
 }
 
 type CommandStreamRunner interface {
-	Run(exe string, args []string, emit func(string)) (string, error)
+	Run(ctx context.Context, exe string, args []string, emit func(string)) (string, error)
 }
 
 type ExecCommandRunner struct{}
 type ExecCommandStreamRunner struct{}
 
 func (ExecCommandRunner) Start(name string, args ...string) error {
-	return exec.Command(name, args...).Start()
+	cmd := exec.Command(name, args...)
+	cmd.Env = utf8CommandEnv()
+	return cmd.Start()
 }
 
 func (ExecCommandRunner) Run(name string, args ...string) (string, error) {
-	output, err := exec.Command(name, args...).CombinedOutput()
+	cmd := exec.Command(name, args...)
+	cmd.Env = utf8CommandEnv()
+	output, err := cmd.CombinedOutput()
 	return strings.TrimSpace(string(output)), err
 }
 
-func (ExecCommandStreamRunner) Run(exe string, args []string, emit func(string)) (string, error) {
-	return runCommandStreaming(exe, args, emit)
+func utf8CommandEnv() []string {
+	env := os.Environ()
+	return append(env,
+		"PYTHONIOENCODING=utf-8",
+		"PYTHONUTF8=1",
+	)
+}
+
+func (ExecCommandStreamRunner) Run(ctx context.Context, exe string, args []string, emit func(string)) (string, error) {
+	return runCommandStreaming(ctx, exe, args, emit)
 }
 
 type scriptInvocation struct {
@@ -72,10 +88,16 @@ type CommandService struct {
 	nextTaskID      uint64
 }
 
+type ExtraArg struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
 type SyncArgs struct {
 	Base     string
 	Category string
 	Item     string
+	Extra    []ExtraArg
 }
 
 type CommandOutputError struct {
@@ -165,15 +187,26 @@ func (s *CommandService) Run(typ, path string) error {
 }
 
 func (s *CommandService) RunWithArgs(typ, path string, syncArgs SyncArgs) (string, error) {
+	name := strings.ToLower(strings.TrimSpace(typ))
+	log.Printf("cmd run start name=%s", name)
 	inv, err := s.prepareInvocation(typ, path, syncArgs)
 	if err != nil {
+		log.Printf("cmd run error name=%s err=%v output=%q", name, err, "")
 		return "", err
 	}
 	output, err := s.runner.Run(inv.Exe, inv.Args...)
 	if err != nil {
+		log.Printf("cmd run error name=%s err=%v output=%q", name, err, output)
 		return output, &CommandOutputError{Output: output, Err: err}
 	}
+	log.Printf("cmd run ok name=%s output=%q", name, output)
 	return output, nil
+}
+
+// ValidateInvocation checks that name/args resolve to a runnable script without executing it.
+func (s *CommandService) ValidateInvocation(typ, path string, syncArgs SyncArgs) error {
+	_, err := s.prepareInvocation(typ, path, syncArgs)
+	return err
 }
 
 func (s *CommandService) prepareInvocation(typ, path string, syncArgs SyncArgs) (scriptInvocation, error) {
@@ -194,29 +227,65 @@ func (s *CommandService) prepareInvocation(typ, path string, syncArgs SyncArgs) 
 }
 
 func (s *CommandService) prepareScriptArgs(name, path string, syncArgs SyncArgs) ([]string, error) {
+	var args []string
 	switch name {
 	case "shutdown", "restart":
-		return nil, nil
+		// no built-in args
 	case "opendir":
 		abs, err := s.resolveOpenDirPath(path)
 		if err != nil {
 			return nil, err
 		}
-		return s.formatFlag("Path", "path", abs), nil
+		args = s.formatFlag("Path", "path", abs)
 	case "sync":
 		normalized, err := sanitizeSyncArgs(syncArgs)
 		if err != nil {
 			return nil, err
 		}
-		args := s.formatFlag("Base", "base", normalized.Base)
+		args = s.formatFlag("Base", "base", normalized.Base)
 		if normalized.Category != "" {
 			args = append(args, s.formatFlag("Category", "category", normalized.Category)...)
 		}
 		args = append(args, s.formatFlag("Item", "item", normalized.Item)...)
-		return args, nil
 	default:
+		// custom scripts: only extra args
+	}
+	extra, err := s.formatExtraArgs(syncArgs.Extra)
+	if err != nil {
+		return nil, err
+	}
+	return append(args, extra...), nil
+}
+
+func (s *CommandService) formatExtraArgs(extra []ExtraArg) ([]string, error) {
+	if len(extra) == 0 {
 		return nil, nil
 	}
+	out := make([]string, 0, len(extra)*2)
+	for _, arg := range extra {
+		name := strings.TrimSpace(arg.Name)
+		value := strings.TrimSpace(arg.Value)
+		if name == "" {
+			if value == "" {
+				continue
+			}
+			if strings.Contains(value, "..") || strings.ContainsAny(value, `/\`) {
+				return nil, ErrUnsafeValue
+			}
+			out = append(out, value)
+			continue
+		}
+		if !extraArgNamePattern.MatchString(name) {
+			return nil, ErrInvalidExtraArg
+		}
+		if strings.Contains(value, "..") || strings.ContainsAny(value, `/\`) {
+			return nil, ErrUnsafeValue
+		}
+		winName := name
+		unixName := strings.ToLower(strings.ReplaceAll(name, "_", "-"))
+		out = append(out, s.formatFlag(winName, unixName, value)...)
+	}
+	return out, nil
 }
 
 func (s *CommandService) formatFlag(windowsName, unixName, value string) []string {
@@ -254,15 +323,35 @@ func (s *CommandService) resolveScript(name string) (string, error) {
 func (s *CommandService) buildInvoke(scriptPath string, scriptArgs []string) (scriptInvocation, error) {
 	switch s.osName {
 	case "windows":
-		args := []string{"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath}
-		args = append(args, scriptArgs...)
-		return scriptInvocation{Exe: "powershell", Args: args}, nil
+		// Use -Command so we can force UTF-8 console/output encoding before the script runs.
+		// -File alone inherits the system code page (often GBK on Chinese Windows).
+		return scriptInvocation{
+			Exe:  "powershell",
+			Args: []string{"-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", buildPowerShellUTF8Command(scriptPath, scriptArgs)},
+		}, nil
 	case "linux", "darwin":
 		args := append([]string{scriptPath}, scriptArgs...)
 		return scriptInvocation{Exe: "/bin/sh", Args: args}, nil
 	default:
 		return scriptInvocation{}, ErrUnsupportedPlatform
 	}
+}
+
+func buildPowerShellUTF8Command(scriptPath string, scriptArgs []string) string {
+	var b strings.Builder
+	b.WriteString("chcp 65001 > $null; ")
+	b.WriteString("$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); ")
+	b.WriteString("& ")
+	b.WriteString(quotePowerShellArg(scriptPath))
+	for _, arg := range scriptArgs {
+		b.WriteByte(' ')
+		b.WriteString(quotePowerShellArg(arg))
+	}
+	return b.String()
+}
+
+func quotePowerShellArg(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
 }
 
 func scriptExtension(osName string) (string, error) {

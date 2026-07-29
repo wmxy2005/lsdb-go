@@ -122,7 +122,12 @@ erDiagram
 | GET | `/api/role/:roleId` | ✅ | 角色详情 |
 | POST | `/api/resource` | ✅ | 上传资源 |
 | DELETE | `/api/resource` | ✅ | 删除资源 |
-| POST | `/api/cmd/:type` | ✅ | 系统命令（Windows） |
+| POST | `/api/cmd/:name` | ✅ | 系统命令（同步） |
+| POST | `/api/cmd/:name/start` | ✅ | 系统命令（异步启动） |
+| POST | `/api/cmd/:name/cancel` | ✅ | 中止异步命令 |
+| GET | `/api/cmd/:name/stream` | ✅ | 系统命令 SSE |
+| GET/POST/PUT/DELETE | `/api/cmd/schedules` | ✅ | 定时命令 CRUD |
+| POST | `/api/cmd/schedules/:id/run` | ✅ | 立即异步执行定时任务（返回 processId） |
 | GET | `/api/pc` | ✅ | CPU/网络监控缓存（兼容轮询） |
 | GET | `/api/pc/stream` | ✅ | CPU/网络监控 SSE 流 |
 | GET | `/api/speedtest/ping` | ✅ | 测速 Ping |
@@ -289,11 +294,47 @@ erDiagram
 - 立即返回 `{ processId }`，后台执行脚本。
 - 查询参数与同步接口相同（`opendir`/`sync` 等）。
 
+#### POST /api/cmd/:name/cancel（中止异步任务，需鉴权）
+- 查询参数：`processId`（必填）。
+- 终止仍在运行的异步任务；已结束的任务幂等返回成功。
+- 成功：`{ success: true, data: true, errorCode: 0 }`。
+- 中止后 SSE 推送 `error` 事件，`message` 为 `cancelled`。
+
 #### GET /api/cmd/:name/stream（异步流，需鉴权）
 - SSE 推送任务输出。查询参数：`processId`（必填）。
 - 浏览器 `EventSource` 需通过 `?token=<jwt>` 传 Token（`LSDB_CMD_SKIP_AUTH=true` 时可省略）。
 - 事件：`log` / `done` / `error`（JSON：`time`、`text`/`message`）。
 - `/api/cmd/sync/start` 与 `/api/cmd/sync/stream` 仍可用（`:name=sync`）。
+
+#### GET /api/cmd/schedules（需鉴权）
+- 列出全部定时任务。
+
+#### POST /api/cmd/schedules（需鉴权）
+- 创建定时任务。JSON 体：
+  - `name`：命令名
+  - `description`：可选说明/备注
+  - `enabled`：可选，默认 `true`
+  - `kind`：`once` | `cron`
+  - `runAt`：一次性 RFC3339 时间（`kind=once`）
+  - `cronExpr`：标准 5 段 cron（`kind=cron`，如 `0 3 * * *`）
+  - `path` / `base` / `category` / `item`：按命令可选参数
+  - `extraArgs`：可选，额外脚本参数数组 `[{ "name": "Foo", "value": "bar" }, ...]`；`name` 非空时追加为 Windows `-Foo bar` / Unix `--foo bar`（`_`→`-`，小写），`name` 须匹配 `^[A-Za-z][A-Za-z0-9_-]*$`；`name` 为空且 `value` 非空时作为位置参数只追加 `value`；`name` 与 `value` 皆空则忽略；`value` 禁止 `..` 与 `/` `\`
+- 创建时校验脚本存在与参数安全；成功返回任务对象。
+
+#### PUT /api/cmd/schedules/:id（需鉴权）
+- 更新任务；修改 `runAt` 会重置一次性任务的 `onceDone`。
+
+#### DELETE /api/cmd/schedules/:id（需鉴权）
+- 删除任务并取消调度。
+
+#### POST /api/cmd/schedules/:id/run（需鉴权）
+- 立即异步执行一次（不将一次性任务标为 `onceDone`）。
+- 成功响应：`{ success: true, data: { processId, name }, errorCode: 0 }`
+  - `processId`：异步任务 ID
+  - `name`：命令名，用于订阅 SSE：`GET /api/cmd/:name/stream?processId=...&token=...`
+- 任务结束后后端回写该 schedule 的 `lastRunAt` / `lastStatus` / `lastMessage`。
+
+进程启动时加载 `enabled` 任务：周期任务注册到 cron；一次性未完成且 `runAt` 已过会补跑。
 
 #### GET /api/pc（需鉴权）
 - 说明：返回整机 CPU 占用率与网络速度缓存，保留为监控调试与兼容接口。

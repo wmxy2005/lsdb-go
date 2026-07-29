@@ -13,6 +13,7 @@ const ChangePasswordPage = lazy(() => import('@/pages/ChangePasswordPage'));
 const RolePage = lazy(() => import('@/pages/RolePage'));
 const SpeedTestPage = lazy(() => import('@/pages/SpeedTestPage'));
 const ToolPage = lazy(() => import('@/pages/ToolPage'));
+const SchedulePage = lazy(() => import('@/pages/SchedulePage'));
 const TransferPage = lazy(() => import('@/pages/TransferPage'));
 const StatsPage = lazy(() => import('@/pages/StatsPage'));
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
@@ -28,6 +29,7 @@ export const router = createBrowserRouter([
           { path: 'login', element: <LoginPage /> },
           { path: 'change-password', element: <ProtectedRoute><ChangePasswordPage /></ProtectedRoute> },
           { path: 'tool', element: <CmdFeatureRoute><ToolPage /></CmdFeatureRoute> },
+          { path: 'schedules', element: <CmdFeatureRoute><SchedulePage /></CmdFeatureRoute> },
           { path: 'speedTest', element: <CmdFeatureRoute><SpeedTestPage /></CmdFeatureRoute> },
           { path: 'transfer', element: <CmdFeatureRoute><TransferPage /></CmdFeatureRoute> },
           { path: 'items', element: <ProtectedRoute><ItemsPage /></ProtectedRoute> },

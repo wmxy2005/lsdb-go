@@ -50,6 +50,14 @@ func (h *CommandHandler) Start(c *gin.Context) {
 	response.OK(c, result)
 }
 
+func (h *CommandHandler) Cancel(c *gin.Context) {
+	if err := h.commands.CancelCommandTask(c.Query("processId")); err != nil {
+		response.FailErr(c, err)
+		return
+	}
+	response.OK(c, true)
+}
+
 func (h *CommandHandler) Stream(c *gin.Context) {
 	flusher, ok := c.Writer.(http.Flusher)
 	if !ok {

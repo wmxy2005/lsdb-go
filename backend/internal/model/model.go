@@ -73,6 +73,36 @@ type Setting struct {
 
 func (Setting) TableName() string { return "settings" }
 
+// CmdSchedule is a persisted command timer (one-shot or cron).
+type CmdSchedule struct {
+	ID          int64  `gorm:"column:id;primaryKey;autoIncrement;not null" json:"id"`
+	Name        string        `gorm:"column:name;not null" json:"name"`
+	Description string        `gorm:"column:description;default:''" json:"description"`
+	Enabled     bool          `gorm:"column:enabled;not null;default:true" json:"enabled"`
+	Kind        string `gorm:"column:kind;not null" json:"kind"` // once | cron
+	RunAt       string `gorm:"column:run_at;default:''" json:"runAt"`
+	CronExpr    string `gorm:"column:cron_expr;default:''" json:"cronExpr"`
+	Path        string        `gorm:"column:path;default:''" json:"path"`
+	Base        string        `gorm:"column:base;default:''" json:"base"`
+	Category    string        `gorm:"column:category;default:''" json:"category"`
+	Item        string        `gorm:"column:item;default:''" json:"item"`
+	ExtraArgs   []CmdExtraArg `gorm:"column:extra_args;serializer:json;not null" json:"extraArgs"`
+	OnceDone    bool          `gorm:"column:once_done;not null;default:false" json:"onceDone"`
+	LastRunAt   string `gorm:"column:last_run_at;default:''" json:"lastRunAt"`
+	LastStatus  string `gorm:"column:last_status;default:''" json:"lastStatus"`
+	LastMessage string `gorm:"column:last_message;default:''" json:"lastMessage"`
+	CreatedAt   string `gorm:"column:created_at;not null" json:"createdAt"`
+	UpdatedAt   string `gorm:"column:updated_at;not null" json:"updatedAt"`
+}
+
+func (CmdSchedule) TableName() string { return "cmd_schedules" }
+
+// CmdExtraArg is a free-form script flag passed to scheduled (or other) commands.
+type CmdExtraArg struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
 // VisitLog is one visit event per (user, kind, value) per day: repeated
 // visits on the same day only refresh visited_at (upsert via
 // idx_visit_logs_unique_day). kind is one of "keyword" | "base" | "category"

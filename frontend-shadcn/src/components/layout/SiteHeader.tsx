@@ -34,7 +34,7 @@ import { usePageBreadcrumbLabel } from "@/hooks/use-page-title-context"
 
 import { Logo } from "@/components/Logo"
 
-import { BarChart3, ChevronDown, KeyRound, LogOut, Search, X } from "lucide-react"
+import { BarChart3, CalendarClock, ChevronDown, KeyRound, LogOut, Search, X } from "lucide-react"
 
 import { useEffect, useMemo, useRef, useState } from "react"
 
@@ -239,6 +239,10 @@ export function SiteHeader() {
     } else if (paths[0] === "tool") {
 
       crumbs.push({ name: t("breadcrumb.toolbox"), href: "/tool" })
+
+    } else if (paths[0] === "schedules") {
+
+      crumbs.push({ name: t("breadcrumb.schedules"), href: "/schedules" })
 
     } else if (paths[0] === "speedTest") {
 
@@ -598,6 +602,22 @@ export function SiteHeader() {
                   <span className="font-medium">{t("nav.stats")}</span>
 
                 </DropdownMenuItem>
+
+                {showCmdFeatures ? (
+                  <DropdownMenuItem
+
+                    onClick={() => navigate("/schedules")}
+
+                    className="rounded-lg py-2 cursor-pointer"
+
+                  >
+
+                    <CalendarClock className="mr-2.5 size-4" />
+
+                    <span className="font-medium">{t("nav.schedules")}</span>
+
+                  </DropdownMenuItem>
+                ) : null}
 
                 <DropdownMenuItem
 

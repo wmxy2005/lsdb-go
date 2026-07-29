@@ -3,8 +3,11 @@ package service
 import (
 	"bufio"
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os/exec"
 	"strings"
 	"sync"
@@ -33,6 +36,8 @@ const (
 	commandTaskError   commandTaskStatus = "error"
 )
 
+const commandTaskCancelledMessage = "cancelled"
+
 type commandTaskEvent struct {
 	Event string
 	Data  SyncStreamEvent
@@ -46,6 +51,8 @@ type commandTask struct {
 	name      string
 	inv       scriptInvocation
 	nextEvent uint64
+	ctx       context.Context
+	cancelFn  context.CancelFunc
 
 	mu          sync.Mutex
 	status      commandTaskStatus
@@ -63,10 +70,13 @@ func (s *CommandService) StartCommandTask(name, path string, syncArgs SyncArgs) 
 
 	s.cleanupExpiredTasks()
 	processID := s.newProcessID()
+	ctx, cancel := context.WithCancel(context.Background())
 	task := &commandTask{
 		processID:   processID,
 		name:        strings.ToLower(strings.TrimSpace(name)),
 		inv:         inv,
+		ctx:         ctx,
+		cancelFn:    cancel,
 		status:      commandTaskRunning,
 		subscribers: make(map[chan commandTaskEvent]struct{}),
 		updatedAt:   s.now(),
@@ -84,6 +94,32 @@ func (s *CommandService) StartCommandTask(name, path string, syncArgs SyncArgs) 
 // StartSyncTask keeps the previous sync-only entry point as a thin wrapper.
 func (s *CommandService) StartSyncTask(args SyncArgs) (*SyncTaskStartResult, error) {
 	return s.StartCommandTask("sync", "", args)
+}
+
+func (s *CommandService) CancelCommandTask(processID string) error {
+	processID = strings.TrimSpace(processID)
+	if processID == "" {
+		return ErrMissingProcessID
+	}
+
+	s.cleanupExpiredTasks()
+
+	s.tasksMu.Lock()
+	task := s.tasks[processID]
+	s.tasksMu.Unlock()
+	if task == nil {
+		return ErrCommandTaskNotFound
+	}
+
+	task.mu.Lock()
+	defer task.mu.Unlock()
+	if task.status != commandTaskRunning {
+		return nil
+	}
+	if task.cancelFn != nil {
+		task.cancelFn()
+	}
+	return nil
 }
 
 func (s *CommandService) SubscribeCommandTask(processID string) ([]commandTaskEvent, <-chan commandTaskEvent, func(), error) {
@@ -129,11 +165,23 @@ func (s *CommandService) SubscribeSyncTask(processID string) ([]commandTaskEvent
 }
 
 func (s *CommandService) runCommandTask(task *commandTask) {
-	finalOutput, err := s.streamRunner.Run(task.inv.Exe, task.inv.Args, func(line string) {
+	defer func() {
+		task.mu.Lock()
+		if task.cancelFn != nil {
+			task.cancelFn()
+			task.cancelFn = nil
+		}
+		task.mu.Unlock()
+	}()
+
+	log.Printf("cmd task start processId=%s name=%s", task.processID, task.name)
+
+	finalOutput, err := s.streamRunner.Run(task.ctx, task.inv.Exe, task.inv.Args, func(line string) {
 		text := strings.TrimSpace(line)
 		if text == "" {
 			return
 		}
+		log.Printf("cmd task[%s] %s", task.processID, text)
 		s.publishCommandTaskEvent(task, "log", SyncStreamEvent{
 			Time: s.now().Format("15:04:05"),
 			Text: text,
@@ -142,9 +190,16 @@ func (s *CommandService) runCommandTask(task *commandTask) {
 
 	if err != nil {
 		message := strings.TrimSpace(finalOutput)
-		if message == "" {
+		if isCommandTaskCancelled(task.ctx, err) {
+			message = commandTaskCancelledMessage
+		} else if message == "" {
 			message = err.Error()
 		}
+		statusLabel := "error"
+		if message == commandTaskCancelledMessage {
+			statusLabel = "cancelled"
+		}
+		log.Printf("cmd task %s processId=%s name=%s message=%s", statusLabel, task.processID, task.name, message)
 		s.finishCommandTask(task, commandTaskError, "error", SyncStreamEvent{
 			Time:    s.now().Format("15:04:05"),
 			Message: message,
@@ -156,10 +211,25 @@ func (s *CommandService) runCommandTask(task *commandTask) {
 	if text := strings.TrimSpace(finalOutput); text != "" {
 		doneMessage = text
 	}
+	log.Printf("cmd task done processId=%s name=%s message=%s", task.processID, task.name, doneMessage)
 	s.finishCommandTask(task, commandTaskDone, "done", SyncStreamEvent{
 		Time:    s.now().Format("15:04:05"),
 		Message: doneMessage,
 	})
+}
+
+func isCommandTaskCancelled(ctx context.Context, err error) bool {
+	if errors.Is(err, context.Canceled) {
+		return true
+	}
+	if ctx != nil && ctx.Err() != nil {
+		return true
+	}
+	var outErr *CommandOutputError
+	if errors.As(err, &outErr) && outErr.Err != nil {
+		return errors.Is(outErr.Err, context.Canceled)
+	}
+	return false
 }
 
 func (s *CommandService) publishCommandTaskEvent(task *commandTask, eventType string, data SyncStreamEvent) {
@@ -260,8 +330,12 @@ func (t *commandTask) nextEventID() string {
 	return fmt.Sprintf("%s-%d", t.processID, t.nextEvent)
 }
 
-func runCommandStreaming(exe string, args []string, emit func(string)) (string, error) {
-	cmd := exec.Command(exe, args...)
+func runCommandStreaming(ctx context.Context, exe string, args []string, emit func(string)) (string, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	cmd := exec.CommandContext(ctx, exe, args...)
+	cmd.Env = utf8CommandEnv()
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return "", err
@@ -316,6 +390,12 @@ func runCommandStreaming(exe string, args []string, emit func(string)) (string, 
 	outMu.Unlock()
 
 	if waitErr != nil {
+		if ctx.Err() != nil {
+			if output != "" {
+				return output, &CommandOutputError{Output: output, Err: context.Canceled}
+			}
+			return "", context.Canceled
+		}
 		if output != "" {
 			return output, &CommandOutputError{Output: output, Err: waitErr}
 		}

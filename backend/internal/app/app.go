@@ -54,6 +54,15 @@ func New() (*Server, error) {
 
 	authSvc := service.NewAuthService(userRepo, cfg.JWTSecret, cfg.JWTExpireDays, cfg.JWTRefreshDays)
 	commandSvc := service.NewCommandService(cfg.FileRoot, cfg.CmdScriptDir)
+	scheduleRepo := repository.NewCmdScheduleRepository(db)
+	scheduleSvc := service.NewScheduleService(scheduleRepo, commandSvc)
+	if err := scheduleSvc.Start(); err != nil {
+		sqlDB, _ := db.DB()
+		if sqlDB != nil {
+			sqlDB.Close()
+		}
+		return nil, err
+	}
 	monitorSvc := service.NewMonitorService(cfg.MonitorIdleTimeout)
 	resourceSvc := service.NewResourceService(cfg.FileRoot)
 	roleSvc := service.NewRoleService(roleRepo, resourceSvc)
@@ -65,6 +74,7 @@ func New() (*Server, error) {
 
 	authHandler := handler.NewAuthHandler(authSvc)
 	commandHandler := handler.NewCommandHandler(commandSvc)
+	scheduleHandler := handler.NewScheduleHandler(scheduleSvc)
 	monitorHandler := handler.NewMonitorHandler(monitorSvc)
 	itemHandler := handler.NewItemHandler(itemSvc, favoriteSvc, statsSvc)
 	roleHandler := handler.NewRoleHandler(roleSvc)
@@ -117,8 +127,14 @@ func New() (*Server, error) {
 		r.DELETE("/api/transfer/file/:id", middleware.AuthRequired(authSvc), transferHandler.Delete)
 	}
 	if cfg.CmdSkipAuth {
-		// /api/cmd/sync/start and /api/cmd/sync/stream are covered by :name.
+		// Static /schedules routes must be registered before /:name wildcards.
+		r.GET("/api/cmd/schedules", scheduleHandler.List)
+		r.POST("/api/cmd/schedules", scheduleHandler.Create)
+		r.PUT("/api/cmd/schedules/:id", scheduleHandler.Update)
+		r.DELETE("/api/cmd/schedules/:id", scheduleHandler.Delete)
+		r.POST("/api/cmd/schedules/:id/run", scheduleHandler.RunNow)
 		r.POST("/api/cmd/:name/start", commandHandler.Start)
+		r.POST("/api/cmd/:name/cancel", commandHandler.Cancel)
 		r.GET("/api/cmd/:name/stream", commandHandler.Stream)
 		r.POST("/api/cmd/:name", commandHandler.Run)
 		r.GET("/api/pc", monitorHandler.GetPC)
@@ -137,7 +153,13 @@ func New() (*Server, error) {
 	api.POST("/auth/logout", authHandler.Logout)
 	api.POST("/auth/password", authHandler.ChangePassword)
 	if !cfg.CmdSkipAuth {
+		api.GET("/cmd/schedules", scheduleHandler.List)
+		api.POST("/cmd/schedules", scheduleHandler.Create)
+		api.PUT("/cmd/schedules/:id", scheduleHandler.Update)
+		api.DELETE("/cmd/schedules/:id", scheduleHandler.Delete)
+		api.POST("/cmd/schedules/:id/run", scheduleHandler.RunNow)
 		api.POST("/cmd/:name/start", commandHandler.Start)
+		api.POST("/cmd/:name/cancel", commandHandler.Cancel)
 		api.POST("/cmd/:name", commandHandler.Run)
 		api.GET("/pc", monitorHandler.GetPC)
 	}
