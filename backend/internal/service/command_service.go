@@ -337,6 +337,11 @@ func (s *CommandService) buildInvoke(scriptPath string, scriptArgs []string) (sc
 	}
 }
 
+// powerShellFlagPattern matches parameter-name tokens produced by formatFlag
+// (e.g. "-Path"). Quoting them would make PowerShell bind them positionally as
+// plain strings instead of as parameter names.
+var powerShellFlagPattern = regexp.MustCompile(`^-[A-Za-z][A-Za-z0-9_-]*$`)
+
 func buildPowerShellUTF8Command(scriptPath string, scriptArgs []string) string {
 	var b strings.Builder
 	b.WriteString("chcp 65001 > $null; ")
@@ -345,7 +350,11 @@ func buildPowerShellUTF8Command(scriptPath string, scriptArgs []string) string {
 	b.WriteString(quotePowerShellArg(scriptPath))
 	for _, arg := range scriptArgs {
 		b.WriteByte(' ')
-		b.WriteString(quotePowerShellArg(arg))
+		if powerShellFlagPattern.MatchString(arg) {
+			b.WriteString(arg)
+		} else {
+			b.WriteString(quotePowerShellArg(arg))
+		}
 	}
 	return b.String()
 }

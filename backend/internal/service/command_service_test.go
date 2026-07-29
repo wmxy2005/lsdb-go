@@ -474,6 +474,21 @@ func TestCommandServiceExtraArgs(t *testing.T) {
 	})
 }
 
+// Flag names must stay unquoted: PowerShell treats a quoted '-Path' as a
+// positional string argument instead of a parameter name, which fails with
+// "A positional parameter cannot be found that accepts argument".
+func TestBuildPowerShellUTF8CommandKeepsFlagNamesUnquoted(t *testing.T) {
+	got := buildPowerShellUTF8Command(`C:\scripts\sync.ps1`, []string{
+		"-Base", "movies", "-Item", "it's", "alpha",
+	})
+	want := "chcp 65001 > $null; " +
+		"$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); " +
+		`& 'C:\scripts\sync.ps1' -Base 'movies' -Item 'it''s' 'alpha'`
+	if got != want {
+		t.Fatalf("command = %q, want %q", got, want)
+	}
+}
+
 func powershellUTF8Args(scriptPath string, scriptArgs ...string) []string {
 	return []string{
 		"-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",

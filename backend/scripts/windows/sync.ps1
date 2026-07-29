@@ -7,7 +7,7 @@ param(
 )
 
 $scriptPath = 'D:\src\lsdb-from\download_media_item.ps1'
-$invokeArgs = @('-CondaEnv', 'base', '--base', $Base)
+$invokeArgs = @('--base', $Base)
 if ($Category -ne '') {
     $invokeArgs += @('--category', $Category)
 }
