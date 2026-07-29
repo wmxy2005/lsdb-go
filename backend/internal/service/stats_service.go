@@ -53,6 +53,10 @@ func visitRangeFrom(rangeID string) string {
 		return now.AddDate(0, 0, -30).Format("2006-01-02 15:04:05")
 	case "90d":
 		return now.AddDate(0, 0, -90).Format("2006-01-02 15:04:05")
+	case "6m":
+		return now.AddDate(0, -6, 0).Format("2006-01-02 15:04:05")
+	case "1y":
+		return now.AddDate(-1, 0, 0).Format("2006-01-02 15:04:05")
 	default:
 		return ""
 	}

@@ -58,7 +58,13 @@ const TAB_VALUES = new Set<string>(KINDS);
 
 const KIND_FILTER_VALUES = new Set<string>(['all', ...KINDS]);
 
-const RANGE_VALUES = ['all', 'today', '7d', '30d', '90d'] as const;
+const RANGE_VALUES = ['all', 'today', '7d', '30d', '90d', '6m', '1y'] as const;
+
+/** Segmented control styles aligned with ItemsPage resource-type switch. */
+const statsSegmentListClass =
+  'h-auto min-h-9 flex-wrap justify-start gap-1 rounded-lg border border-border/60 bg-zinc-100/50 p-1 dark:bg-zinc-900/30';
+const statsSegmentTriggerClass =
+  'h-7 rounded-md px-3 text-xs font-medium transition-all duration-200 active:scale-95 data-[state=active]:bg-background data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:shadow-sm data-[state=active]:ring-1 data-[state=active]:ring-primary/20 data-[state=inactive]:text-muted-foreground data-[state=inactive]:shadow-none hover:data-[state=inactive]:bg-background hover:data-[state=inactive]:text-foreground hover:data-[state=inactive]:shadow-sm';
 
 // View state (stats/logs mode, active tab, kind filter, user selection and
 // logs pagination) lives in the URL (history: replace) so navigating to a
@@ -69,7 +75,7 @@ const statsViewParsers = {
   kind: parseAsString.withDefault('all'),
   // 'me' (default) = the signed-in user, 'all' = every user, or a numeric id.
   user: parseAsString.withDefault('me'),
-  range: parseAsString.withDefault('30d'),
+  range: parseAsString.withDefault('6m'),
   page: parseAsInteger.withDefault(1),
   size: parseAsInteger.withDefault(20),
 };
@@ -418,7 +424,7 @@ export default function StatsPage() {
   const activeMode = mode === 'logs' ? 'logs' : 'stats';
   const activeTab = TAB_VALUES.has(tab) ? tab : 'keyword';
   const activeKind = KIND_FILTER_VALUES.has(kind) ? kind : 'all';
-  const activeRange = (RANGE_VALUES as readonly string[]).includes(range) ? range : '30d';
+  const activeRange = (RANGE_VALUES as readonly string[]).includes(range) ? range : '6m';
   const rangeFilter = activeRange === 'all' ? undefined : (activeRange as VisitRange);
   const userId =
     userParam === 'all' ? 0 : userParam === 'me' ? currentUserId : Number(userParam) || 0;
@@ -478,7 +484,7 @@ export default function StatsPage() {
             <RangeSelect
               value={activeRange}
               onChange={(value) =>
-                void setViewParams({ range: value === '30d' ? null : value, page: null })
+                void setViewParams({ range: value === '6m' ? null : value, page: null })
               }
             />
             <Button
@@ -524,11 +530,11 @@ export default function StatsPage() {
                   void setViewParams({ mode: value === 'stats' ? null : value, page: null })
                 }
               >
-                <TabsList>
-                  <TabsTrigger value="stats" className="text-xs">
+                <TabsList className={statsSegmentListClass}>
+                  <TabsTrigger value="stats" className={statsSegmentTriggerClass}>
                     {t('stats.mode.stats')}
                   </TabsTrigger>
-                  <TabsTrigger value="logs" className="text-xs">
+                  <TabsTrigger value="logs" className={statsSegmentTriggerClass}>
                     {t('stats.mode.logs')}
                   </TabsTrigger>
                 </TabsList>
@@ -544,9 +550,9 @@ export default function StatsPage() {
                   }
                 >
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                    <TabsList className="h-auto flex-wrap justify-start gap-1">
+                    <TabsList className={statsSegmentListClass}>
                       {KINDS.map((kind) => (
-                        <TabsTrigger key={kind} value={kind} className="text-xs">
+                        <TabsTrigger key={kind} value={kind} className={statsSegmentTriggerClass}>
                           {t(`stats.kind.${kind}`)}
                         </TabsTrigger>
                       ))}
@@ -571,12 +577,12 @@ export default function StatsPage() {
                       void setViewParams({ kind: value === 'all' ? null : value, page: null })
                     }
                   >
-                    <TabsList className="h-auto flex-wrap justify-start gap-1">
-                      <TabsTrigger value="all" className="text-xs">
+                    <TabsList className={statsSegmentListClass}>
+                      <TabsTrigger value="all" className={statsSegmentTriggerClass}>
                         {t('stats.allKinds')}
                       </TabsTrigger>
                       {KINDS.map((kind) => (
-                        <TabsTrigger key={kind} value={kind} className="text-xs">
+                        <TabsTrigger key={kind} value={kind} className={statsSegmentTriggerClass}>
                           {t(`stats.kind.${kind}`)}
                         </TabsTrigger>
                       ))}

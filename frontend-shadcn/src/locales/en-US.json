@@ -75,7 +75,9 @@
       "today": "Today",
       "7d": "Last 7 days",
       "30d": "Last 30 days",
-      "90d": "Last 90 days"
+      "90d": "Last 90 days",
+      "6m": "Last 6 months",
+      "1y": "Last year"
     },
     "mode": {
       "stats": "Stats",
@@ -143,6 +145,7 @@
     "close": "Close",
     "maximize": "Maximize",
     "restore": "Restore",
+    "refresh": "Refresh",
     "clear": "Clear",
     "retry": "Retry",
     "goLogin": "Go to login",
@@ -351,9 +354,12 @@
       "cronPreset": "Recurrence",
       "daily": "Daily",
       "weekly": "Weekly",
+      "monthly": "Monthly",
       "cronCustom": "Custom cron",
       "timeOfDay": "Time of day",
       "weekday": "Weekday",
+      "monthDay": "Day of month",
+      "monthDayValue": "Day {{day}}",
       "dow": {
         "0": "Sunday",
         "1": "Monday",

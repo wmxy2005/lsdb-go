@@ -75,7 +75,9 @@
       "today": "今天",
       "7d": "最近7天",
       "30d": "最近30天",
-      "90d": "最近90天"
+      "90d": "最近90天",
+      "6m": "最近半年",
+      "1y": "最近一年"
     },
     "mode": {
       "stats": "统计",
@@ -143,6 +145,7 @@
     "close": "关闭",
     "maximize": "最大化",
     "restore": "还原",
+    "refresh": "刷新",
     "clear": "清除",
     "retry": "重试",
     "goLogin": "去登录",
@@ -351,9 +354,12 @@
       "cronPreset": "周期预设",
       "daily": "每天",
       "weekly": "每周",
+      "monthly": "每月",
       "cronCustom": "自定义 Cron",
       "timeOfDay": "时刻",
       "weekday": "星期",
+      "monthDay": "日期",
+      "monthDayValue": "{{day}} 日",
       "dow": {
         "0": "周日",
         "1": "周一",

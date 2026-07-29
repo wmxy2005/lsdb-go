@@ -2,6 +2,7 @@ import {
   cancelCommandTask,
   getCommandTaskStreamUrl,
   startCommandTask,
+  type CmdExtraArg,
   type SyncItemParams,
 } from '@/api/cmd';
 import { Badge } from '@/components/ui/badge';
@@ -9,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
-import { CheckCircle2, LoaderCircle, Maximize2, Minimize2, ServerCrash, Square, TerminalSquare } from 'lucide-react';
+import { CheckCircle2, LoaderCircle, Maximize2, Minimize2, ServerCrash, Square, TerminalSquare, X } from 'lucide-react';
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -18,14 +19,22 @@ type LogLine = { time: string; text: string; type?: 'success' | 'error' };
 type SyncStreamPayload = { time?: string; text?: string; message?: string };
 type ConsoleStatus = 'idle' | 'running' | 'success' | 'error';
 
-export type CommandTaskRef = {
+export type ConsoleParams = {
+  path?: string;
+  base?: string;
+  category?: string;
+  item?: string;
+  extraArgs?: CmdExtraArg[];
+};
+
+export type CommandTaskRef = ConsoleParams & {
   name: string;
   processId: string;
   label?: string;
   syncTarget?: SyncItemParams;
 };
 
-export type ConsoleHistory = {
+export type ConsoleHistory = ConsoleParams & {
   name: string;
   status: 'ok' | 'error';
   message: string;
@@ -359,16 +368,27 @@ export function ConsoleDialog({
 
   const presentation = statusPresentation(t, status);
   const maximizeLabel = t(isMaximized ? 'sync.restore' : 'sync.maximize', isMaximized ? 'Restore' : 'Maximize');
-  const title = displayCommandName || t('sync.consoleLabel', 'Task Console');
-  const targetRows = displayTarget
-    ? [
-        { label: t('sync.target.base', 'Base'), value: displayTarget.base },
-        { label: t('sync.target.category', 'Category'), value: displayTarget.category },
-        { label: t('sync.target.item', 'Item'), value: displayTarget.item },
-      ]
-    : displayCommandName
-      ? [{ label: t('tool.schedule.command', 'Command'), value: displayCommandName }]
-      : [];
+  const closeLabel = t('common.close');
+  const commandTitle = displayCommandName || t('sync.consoleLabel', 'Task Console');
+  const paramsSource = history ?? commandTask;
+  const path = paramsSource?.path?.trim() || '';
+  const base = paramsSource?.base?.trim() || displayTarget?.base?.trim() || '';
+  const category = paramsSource?.category?.trim() || displayTarget?.category?.trim() || '';
+  const item = paramsSource?.item?.trim() || displayTarget?.item?.trim() || '';
+  const extraArgs = paramsSource?.extraArgs ?? [];
+  const paramTags = [
+    path ? { key: 'path', label: t('tool.schedule.paramPath', 'Path'), value: path } : null,
+    base ? { key: 'base', label: t('sync.target.base', 'Base'), value: base } : null,
+    category ? { key: 'category', label: t('sync.target.category', 'Category'), value: category } : null,
+    item ? { key: 'item', label: t('sync.target.item', 'Item'), value: item } : null,
+    ...extraArgs
+      .filter((arg) => arg.name?.trim() || arg.value?.trim())
+      .map((arg, i) => ({
+        key: `extra-${i}`,
+        label: arg.name?.trim() || undefined,
+        value: arg.value?.trim() || '',
+      })),
+  ].filter((tag): tag is { key: string; label: string | undefined; value: string } => Boolean(tag?.value));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -382,69 +402,74 @@ export function ConsoleDialog({
             'h-[100svh] w-screen max-w-none rounded-none border-0 sm:rounded-none md:h-[100svh] md:max-h-none md:w-screen md:max-w-none',
         )}
       >
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={maximizeLabel}
-          title={maximizeLabel}
-          onClick={() => setIsMaximized((prev) => !prev)}
-          className="absolute top-2 right-2 z-10 size-7 rounded-md text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-900 focus-visible:ring-zinc-500/50 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 sm:top-3 sm:right-3"
-        >
-          {isMaximized ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
-        </Button>
-
-        <DialogHeader className="min-w-0 shrink-0 gap-0 border-b border-border/40 bg-linear-to-br from-zinc-50/80 via-background to-zinc-100/50 px-4 py-3 pr-12 text-left dark:from-zinc-950/80 dark:via-background dark:to-zinc-900/50 sm:px-6 sm:py-4 sm:pr-14">
-          <div className="flex min-w-0 flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0 space-y-1.5">
-              <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-400 dark:text-zinc-500 sm:text-[11px] sm:tracking-[0.24em]">
-                <TerminalSquare className="size-3.5" />
-                <span>{t('sync.consoleLabel', 'Task Console')}</span>
-              </div>
-              <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-3">
-                <DialogTitle className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-xl">
-                  {title}
-                </DialogTitle>
-                <p className="min-w-0 text-xs leading-5 text-muted-foreground sm:flex-1 sm:text-sm">
-                  {presentation.description}
-                </p>
-              </div>
+        <DialogHeader className="min-w-0 shrink-0 gap-0 space-y-0 border-b border-border/40 bg-linear-to-br from-zinc-50/80 via-background to-zinc-100/50 px-4 py-2.5 text-left dark:from-zinc-950/80 dark:via-background dark:to-zinc-900/50 sm:px-5 sm:py-3">
+          <div className="flex min-w-0 items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-400 dark:text-zinc-500 sm:text-[11px] sm:tracking-[0.24em]">
+              <TerminalSquare className="size-3.5 shrink-0" />
+              <span className="truncate">{t('sync.consoleLabel', 'Task Console')}</span>
             </div>
-            <Badge
-              variant="outline"
-              className={cn(
-                'flex max-w-full shrink-0 items-center gap-1.5 self-start rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide shadow-sm',
-                presentation.badgeClassName,
-              )}
-            >
-              {presentation.icon}
-              <span className="truncate">{presentation.label}</span>
-            </Badge>
-          </div>
-
-          {targetRows.length > 0 && (
-            <div
-              className={cn(
-                'mt-3 grid min-w-0 gap-1.5 sm:mt-4 sm:gap-2',
-                targetRows.length >= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-1',
-              )}
-            >
-              {targetRows.map((row) => (
-                <div
-                  key={row.label}
-                  className="min-w-0 rounded-lg border border-border/40 bg-card/60 px-2.5 py-2 shadow-sm backdrop-blur-sm sm:rounded-xl sm:px-3 sm:py-2.5"
+            <div className="flex shrink-0 items-center gap-2">
+              <Badge
+                variant="outline"
+                title={presentation.description}
+                className={cn(
+                  'flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide shadow-sm',
+                  presentation.badgeClassName,
+                )}
+              >
+                {presentation.icon}
+                <span className="truncate">{presentation.label}</span>
+              </Badge>
+              <div className="flex items-center gap-0.5 rounded-md border border-border/50 bg-background/80 p-0.5 shadow-sm shadow-black/5 backdrop-blur-md dark:bg-zinc-950/70">
+                <button
+                  type="button"
+                  aria-label={maximizeLabel}
+                  title={maximizeLabel}
+                  onClick={() => setIsMaximized((prev) => !prev)}
+                  className="flex size-7 items-center justify-center rounded-[5px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                 >
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400 dark:text-zinc-500 sm:tracking-[0.22em]">
-                    {row.label}
-                  </div>
-                  <div className="mt-0.5 truncate font-mono text-xs font-medium text-zinc-800 dark:text-zinc-100 sm:text-sm">
-                    {row.value}
-                  </div>
-                </div>
-              ))}
+                  {isMaximized ? (
+                    <Minimize2 className="size-3.5" />
+                  ) : (
+                    <Maximize2 className="size-3.5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  aria-label={closeLabel}
+                  title={closeLabel}
+                  onClick={() => onOpenChange(false)}
+                  className="flex size-7 items-center justify-center rounded-[5px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
             </div>
-          )}
+          </div>
         </DialogHeader>
+
+        <div className="flex w-full min-w-0 shrink-0 flex-wrap items-end gap-x-2 gap-y-1.5 border-b border-border/40 px-4 py-2.5 sm:px-5 sm:py-3">
+          <DialogTitle className="shrink-0 text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-xl">
+            {commandTitle}
+          </DialogTitle>
+          {paramTags.map((tag) => (
+            <Badge
+              key={tag.key}
+              variant="outline"
+              title={tag.label ? `${tag.label}: ${tag.value}` : tag.value}
+              className="inline-flex h-5 max-w-full min-w-0 items-center justify-center gap-1 rounded-md border-border/60 bg-card/60 px-1.5 py-0 font-mono text-[11px] font-medium leading-none text-muted-foreground"
+            >
+              {tag.label ? (
+                <span className="inline-flex shrink-0 items-center text-[11px] leading-none text-zinc-400 dark:text-zinc-500">
+                  {tag.label}
+                </span>
+              ) : null}
+              <span className="inline-flex min-w-0 items-center truncate text-[11px] leading-none">
+                {tag.value}
+              </span>
+            </Badge>
+          ))}
+        </div>
 
         <div
           className={cn(
@@ -518,13 +543,13 @@ export function ConsoleDialog({
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-border/40 bg-zinc-50/60 px-4 py-3 dark:bg-zinc-950/20 sm:flex-row sm:justify-end md:px-6 md:py-3.5">
+        <div className="flex shrink-0 flex-row justify-end gap-2 border-t border-border/40 bg-zinc-50/60 px-4 py-3 dark:bg-zinc-950/20 md:px-6 md:py-3.5">
           {running && activeTask ? (
             <Button
               variant="destructive"
               disabled={aborting}
               onClick={() => void handleAbort()}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-4 text-xs font-medium shadow-sm md:w-auto"
+              className="inline-flex min-w-24 items-center justify-center gap-1.5 rounded-lg px-4 text-xs font-medium shadow-sm"
             >
               {aborting ? (
                 <LoaderCircle className="size-3.5 animate-spin" />
@@ -537,8 +562,9 @@ export function ConsoleDialog({
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
-            className="w-full rounded-lg border-border/60 bg-background/80 px-4 text-xs font-medium shadow-sm hover:bg-zinc-100 dark:hover:bg-zinc-900 md:w-auto"
+            className="inline-flex min-w-24 items-center justify-center gap-1.5 rounded-lg border-border/60 bg-background/80 px-4 text-xs font-medium shadow-sm hover:bg-zinc-100 dark:hover:bg-zinc-900"
           >
+            <X className="size-3.5" />
             {t('common.close')}
           </Button>
         </div>

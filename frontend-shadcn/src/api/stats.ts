@@ -44,7 +44,7 @@ export type VisitLogsData = {
   pages: number;
 };
 
-export type VisitRange = 'today' | '7d' | '30d' | '90d';
+export type VisitRange = 'today' | '7d' | '30d' | '90d' | '6m' | '1y';
 
 export async function fetchVisitStats(userId?: number, range?: VisitRange, limit?: number) {
   return apiRequest<ApiResult<VisitStatsData>>(`${CONFIG.apiUrl}/api/stats/visits`, {

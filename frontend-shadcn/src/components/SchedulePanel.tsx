@@ -8,6 +8,7 @@ import {
   type CmdScheduleInput,
 } from '@/api/cmd';
 import { ConsoleDialog, type CommandTaskRef, type ConsoleHistory } from '@/components/ConsoleDialog';
+import { PageHeader } from '@/components/common/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -210,7 +211,7 @@ function getCommandStyle(name: string) {
 
 const PRESET_NAMES = ['shutdown', 'restart', 'opendir', 'sync'] as const;
 
-type CronPreset = 'daily' | 'weekly' | 'custom';
+type CronPreset = 'daily' | 'weekly' | 'monthly' | 'custom';
 
 type FormState = {
   name: string;
@@ -222,6 +223,7 @@ type FormState = {
   cronPreset: CronPreset;
   dailyTime: string;
   weekday: string;
+  monthDay: string;
   cronExpr: string;
   path: string;
   base: string;
@@ -240,6 +242,7 @@ const emptyForm = (): FormState => ({
   cronPreset: 'daily',
   dailyTime: '03:00',
   weekday: '1',
+  monthDay: '1',
   cronExpr: '0 3 * * *',
   path: '',
   base: '',
@@ -276,6 +279,10 @@ function buildCronExpr(form: FormState) {
   const hour = String(Number(hh) || 0);
   if (form.cronPreset === 'weekly') {
     return `${minute} ${hour} * * ${form.weekday}`;
+  }
+  if (form.cronPreset === 'monthly') {
+    const day = Math.min(31, Math.max(1, Number(form.monthDay) || 1));
+    return `${minute} ${hour} ${day} * *`;
   }
   return `${minute} ${hour} * * *`;
 }
@@ -324,12 +331,19 @@ function scheduleToForm(row: CmdSchedule): FormState {
     form.cronPreset = 'custom';
     const parts = row.cronExpr.trim().split(/\s+/);
     if (parts.length === 5) {
-      const [minute, hour, , , dow] = parts;
+      const [minute, hour, dom, month, dow] = parts;
       form.dailyTime = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-      if (dow === '*') form.cronPreset = 'daily';
-      else if (/^\d$|^[0-6]$/.test(dow)) {
+      if (month === '*' && dom === '*' && dow === '*') {
+        form.cronPreset = 'daily';
+      } else if (month === '*' && dom === '*' && /^[0-6]$/.test(dow)) {
         form.cronPreset = 'weekly';
         form.weekday = dow;
+      } else if (month === '*' && /^\d{1,2}$/.test(dom) && dow === '*') {
+        const day = Number(dom);
+        if (day >= 1 && day <= 31) {
+          form.cronPreset = 'monthly';
+          form.monthDay = String(day);
+        }
       }
     }
   }
@@ -354,6 +368,7 @@ export function SchedulePanel() {
   const { t, i18n } = useTranslation();
   const [rows, setRows] = useState<CmdSchedule[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
@@ -362,6 +377,7 @@ export function SchedulePanel() {
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [consoleTask, setConsoleTask] = useState<CommandTaskRef | undefined>();
   const [consoleHistory, setConsoleHistory] = useState<ConsoleHistory | undefined>();
+  const [runningScheduleId, setRunningScheduleId] = useState<number | null>(null);
 
   const runAtParts = useMemo(() => splitDateTimeLocal(form.runAtLocal), [form.runAtLocal]);
   const dailyParts = useMemo(() => splitTimeOfDay(form.dailyTime), [form.dailyTime]);
@@ -373,17 +389,30 @@ export function SchedulePanel() {
     if (!next) setIsMaximized(false);
   };
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    if (opts?.silent) setRefreshing(true);
+    else setLoading(true);
     const res = await listCmdSchedules();
     if (res.success && Array.isArray(res.data)) setRows(res.data);
     else toast.error(res.message ?? t('toast.operationFailed'));
-    setLoading(false);
+    if (opts?.silent) setRefreshing(false);
+    else setLoading(false);
   }, [t]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const patchRow = (id: number, next: CmdSchedule) => {
+    setRows((prev) => prev.map((r) => (r.id === id ? next : r)));
+  };
+
+  const refreshRow = async (id: number) => {
+    const res = await listCmdSchedules();
+    if (!res.success || !Array.isArray(res.data)) return;
+    const next = res.data.find((r) => r.id === id);
+    if (next) patchRow(id, next);
+  };
 
   const commandName = useMemo(
     () => (form.name === 'custom' ? form.customName : form.name),
@@ -427,7 +456,13 @@ export function SchedulePanel() {
     }
     toast.success(t('tool.schedule.saved'));
     handleOpenChange(false);
-    await load();
+    if (res.data) {
+      if (editing) {
+        patchRow(editing.id, res.data);
+      } else {
+        setRows((prev) => [res.data!, ...prev]);
+      }
+    }
   };
 
   const handleToggle = async (row: CmdSchedule, enabled: boolean) => {
@@ -448,7 +483,8 @@ export function SchedulePanel() {
       toast.error(res.message ?? t('toast.operationFailed'));
       return;
     }
-    await load();
+    const next = res.data ?? { ...row, enabled };
+    patchRow(row.id, next);
   };
 
   const handleDelete = async (row: CmdSchedule) => {
@@ -458,7 +494,7 @@ export function SchedulePanel() {
       return;
     }
     toast.success(t('tool.schedule.deleted'));
-    await load();
+    setRows((prev) => prev.filter((r) => r.id !== row.id));
   };
 
   const handleRunNow = async (row: CmdSchedule) => {
@@ -469,10 +505,16 @@ export function SchedulePanel() {
     }
     const commandName = res.data.name;
     setConsoleHistory(undefined);
+    setRunningScheduleId(row.id);
     setConsoleTask({
       name: commandName,
       processId: res.data.processId,
       label: row.name,
+      path: row.path,
+      base: row.base,
+      category: row.category,
+      item: row.item,
+      extraArgs: row.extraArgs ?? [],
       syncTarget:
         commandName === 'sync' && row.base && row.item
           ? { base: row.base, category: row.category, item: row.item }
@@ -489,6 +531,11 @@ export function SchedulePanel() {
       status: row.lastStatus === 'ok' ? 'ok' : 'error',
       message: row.lastMessage ?? '',
       lastRunAt: row.lastRunAt || undefined,
+      path: row.path,
+      base: row.base,
+      category: row.category,
+      item: row.item,
+      extraArgs: row.extraArgs ?? [],
       syncTarget:
         row.name === 'sync' && row.base && row.item
           ? { base: row.base, category: row.category, item: row.item }
@@ -501,26 +548,51 @@ export function SchedulePanel() {
     setConsoleOpen(next);
     if (!next) {
       const wasLive = Boolean(consoleTask);
+      const scheduleId = runningScheduleId;
       setConsoleTask(undefined);
       setConsoleHistory(undefined);
-      if (wasLive) void load();
+      setRunningScheduleId(null);
+      if (wasLive && scheduleId != null) void refreshRow(scheduleId);
     }
   };
 
   const addButton = (
-    <Button size="sm" className="rounded-lg gap-1.5" onClick={openCreate}>
+    <Button size="sm" className="h-9 rounded-lg gap-1.5" onClick={openCreate}>
       <Plus className="size-3.5" />
-      {t('tool.schedule.add')}
+      <span className="hidden sm:inline">{t('tool.schedule.add')}</span>
+    </Button>
+  );
+
+  const refreshButton = (
+    <Button
+      size="sm"
+      variant="outline"
+      className="h-9 rounded-lg gap-1.5"
+      disabled={loading || refreshing}
+      onClick={() => void load({ silent: true })}
+      title={t('common.refresh')}
+      aria-label={t('common.refresh')}
+    >
+      <RefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} />
+      <span className="hidden sm:inline">{t('common.refresh')}</span>
     </Button>
   );
 
   return (
     <>
-      <div className="space-y-4">
-        {!loading && rows.length > 0 ? (
-          <div className="flex justify-end">{addButton}</div>
-        ) : null}
+      <PageHeader
+        title={t('schedule.pageTitle')}
+        description={t('schedule.pageDescription')}
+        icon={<CalendarClock className="size-6 text-primary" />}
+        actions={
+          <>
+            {refreshButton}
+            {addButton}
+          </>
+        }
+      />
 
+      <div className="space-y-4">
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin" />
@@ -533,7 +605,6 @@ export function SchedulePanel() {
               <p className="font-medium">{t('tool.schedule.empty')}</p>
               <p className="text-sm text-muted-foreground max-w-sm">{t('tool.schedule.emptyHint')}</p>
             </div>
-            {addButton}
           </div>
         ) : (
           <motion.div
@@ -601,30 +672,31 @@ export function SchedulePanel() {
                             </p>
                           ) : null}
 
-                          {/* Timing & Scheduling info */}
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                            <div className="flex items-center gap-1.5">
+                          {/* Timing & last run — one line on wide screens */}
+                          <div className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground sm:flex-row sm:flex-nowrap sm:items-center sm:gap-x-3">
+                            <div className="flex shrink-0 items-center gap-1.5">
                               <Clock className="size-3.5 text-muted-foreground/70" />
                               <span className="font-medium">{scheduleTimingLabel(row, t)}</span>
                             </div>
 
-                            {/* Last Run Time & message */}
                             {row.lastRunAt ? (
                               <>
-                                <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700 hidden sm:inline">|</span>
+                                <span aria-hidden="true" className="hidden shrink-0 text-zinc-300 sm:inline dark:text-zinc-700">
+                                  |
+                                </span>
                                 <button
                                   type="button"
                                   onClick={() => openLastResult(row)}
                                   disabled={!row.lastStatus}
-                                  title={t('tool.schedule.viewLastResult')}
+                                  title={row.lastMessage || t('tool.schedule.viewLastResult')}
                                   aria-label={t('tool.schedule.viewLastResult')}
-                                  className="flex min-w-0 max-w-full items-center gap-1.5 rounded-md text-left hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none"
+                                  className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md text-left hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none sm:flex-1"
                                 >
-                                  <span className="text-muted-foreground/80">
+                                  <span className="shrink-0 text-muted-foreground/80">
                                     {t('tool.schedule.lastRun')}: {formatDateTime(row.lastRunAt)}
                                   </span>
                                   {row.lastMessage ? (
-                                    <span className="text-xs text-muted-foreground/60 truncate max-w-[150px] sm:max-w-[250px]" title={row.lastMessage}>
+                                    <span className="min-w-0 truncate text-muted-foreground/60">
                                       ({row.lastMessage})
                                     </span>
                                   ) : null}
@@ -920,11 +992,12 @@ export function SchedulePanel() {
                     <div className="space-y-4">
                       <div className="space-y-1.5">
                         <Label className={FIELD_LABEL}>{t('tool.schedule.cronPreset')}</Label>
-                        <div className="flex h-9 items-center gap-1 rounded-lg border border-border/60 bg-zinc-100/50 p-1 dark:bg-zinc-900/30">
+                        <div className="flex min-h-9 flex-wrap items-center gap-1 rounded-lg border border-border/60 bg-zinc-100/50 p-1 dark:bg-zinc-900/30">
                           {(
                             [
                               ['daily', t('tool.schedule.daily')],
                               ['weekly', t('tool.schedule.weekly')],
+                              ['monthly', t('tool.schedule.monthly')],
                               ['custom', t('tool.schedule.cronCustom')],
                             ] as const
                           ).map(([value, label]) => (
@@ -988,6 +1061,35 @@ export function SchedulePanel() {
                                       </span>
                                     </SegmentedOption>
                                   ))}
+                                </div>
+                              </div>
+                            ) : null}
+                            {form.cronPreset === 'monthly' ? (
+                              <div className="space-y-1.5">
+                                <Label className={FIELD_LABEL}>{t('tool.schedule.monthDay')}</Label>
+                                <div className="flex h-9 items-center gap-1.5 rounded-lg border border-border/60 bg-background/50 px-2 shadow-none">
+                                  <CalendarClock className="size-3.5 shrink-0 text-zinc-400" />
+                                  <Select
+                                    value={form.monthDay}
+                                    onValueChange={(v) => setForm((f) => ({ ...f, monthDay: v }))}
+                                  >
+                                    <SelectTrigger className="h-7 min-w-0 flex-1 border-0 bg-transparent px-1.5 text-xs shadow-none focus:ring-0">
+                                      <SelectValue>
+                                        {t('tool.schedule.monthDayValue', { day: form.monthDay })}
+                                      </SelectValue>
+                                    </SelectTrigger>
+                                    <SelectContent className="max-h-56 rounded-lg border-border/40">
+                                      {Array.from({ length: 31 }, (_, i) => String(i + 1)).map((d) => (
+                                        <SelectItem
+                                          key={d}
+                                          value={d}
+                                          className="font-mono text-xs rounded-md"
+                                        >
+                                          {t('tool.schedule.monthDayValue', { day: d })}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
                                 </div>
                               </div>
                             ) : null}
