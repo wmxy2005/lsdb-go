@@ -34,7 +34,7 @@ import { usePageBreadcrumbLabel } from "@/hooks/use-page-title-context"
 
 import { Logo } from "@/components/Logo"
 
-import { BarChart3, CalendarClock, ChevronDown, KeyRound, LogOut, Search, X } from "lucide-react"
+import { BarChart3, CalendarClock, ChevronDown, Gauge, KeyRound, LogOut, MonitorCog, Search, X } from "lucide-react"
 
 import { useEffect, useMemo, useRef, useState } from "react"
 
@@ -69,6 +69,40 @@ export function SiteHeader() {
   const dynamicBreadcrumbLabel = usePageBreadcrumbLabel()
 
   const [commandMenuOpen, setCommandMenuOpen] = useState(false)
+
+  const [openNavDropdown, setOpenNavDropdown] = useState<string | null>(null)
+
+  const dropdownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const handleNavMouseEnter = (href: string) => {
+
+    if (dropdownTimerRef.current) {
+
+      clearTimeout(dropdownTimerRef.current)
+
+      dropdownTimerRef.current = null
+
+    }
+
+    setOpenNavDropdown(href)
+
+  }
+
+  const handleNavMouseLeave = () => {
+
+    if (dropdownTimerRef.current) {
+
+      clearTimeout(dropdownTimerRef.current)
+
+    }
+
+    dropdownTimerRef.current = setTimeout(() => {
+
+      setOpenNavDropdown(null)
+
+    }, 150)
+
+  }
 
   const [headerKeyword, setHeaderKeyword] = useState("")
 
@@ -162,9 +196,41 @@ export function SiteHeader() {
 
         ? [
 
-            { name: t("nav.tools"), href: "/tool" },
+            {
 
-            { name: t("nav.speedTest"), href: "/speedTest" },
+              name: t("nav.tools"),
+
+              href: "/tool",
+
+              children: [
+
+                {
+
+                  name: t("nav.systemTools"),
+
+                  href: "/tool",
+
+                  desc: t("nav.systemToolsDesc"),
+
+                  icon: MonitorCog,
+
+                },
+
+                {
+
+                  name: t("nav.speedTest"),
+
+                  href: "/speedTest",
+
+                  desc: t("nav.speedTestDesc"),
+
+                  icon: Gauge,
+
+                },
+
+              ],
+
+            },
 
             { name: t("nav.transfer"), href: "/transfer" },
 
@@ -176,7 +242,25 @@ export function SiteHeader() {
 
     [t, showCmdFeatures],
 
-  )
+  ) as {
+
+    name: string
+
+    href: string
+
+    children?: {
+
+      name: string
+
+      href: string
+
+      desc: string
+
+      icon: React.ComponentType<{ className?: string }>
+
+    }[]
+
+  }[]
 
 
 
@@ -283,11 +367,186 @@ export function SiteHeader() {
 
 
 
-      <div className="flex flex-1 items-center gap-4 md:gap-8">
+      <div className="flex flex-1 self-stretch items-center gap-4 md:gap-8">
 
-        <nav className="hidden lg:flex items-center gap-6 text-sm font-medium mr-6">
+        <nav className="hidden lg:flex self-stretch items-stretch gap-6 text-sm font-medium mr-6">
 
           {topNavigation.map((item) => {
+
+            if (item.children) {
+
+              const isDropdownActive = item.children.some((child) => location.pathname === child.href)
+
+              const isOpen = openNavDropdown === item.href
+
+              return (
+
+                <div
+
+                  key={item.href}
+
+                  className="relative flex h-full items-center"
+
+                  onMouseEnter={() => handleNavMouseEnter(item.href)}
+
+                  onMouseLeave={handleNavMouseLeave}
+
+                >
+
+                  <DropdownMenu
+
+                    open={isOpen}
+
+                    onOpenChange={(open) => {
+
+                      if (open) {
+
+                        handleNavMouseEnter(item.href)
+
+                      } else {
+
+                        setOpenNavDropdown(null)
+
+                      }
+
+                    }}
+
+                  >
+
+                    <DropdownMenuTrigger
+
+                      className={cn(
+
+                        "group flex h-full items-center gap-1 transition-colors hover:text-foreground relative focus-visible:outline-none",
+
+                        isDropdownActive ? "text-foreground font-semibold" : "text-muted-foreground",
+
+                      )}
+
+                    >
+
+                      {item.name}
+
+                      <ChevronDown
+                        className={cn(
+                          "size-3 text-zinc-400 transition-transform duration-200",
+                          isOpen && "rotate-180",
+                        )}
+                      />
+
+                      <span
+
+                        className={cn(
+
+                          "absolute bottom-0 -left-1 -right-1 h-0.5 bg-primary rounded-full transition-opacity duration-200",
+
+                          isDropdownActive || isOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+
+                        )}
+
+                      />
+
+                    </DropdownMenuTrigger>
+
+                    <DropdownMenuContent
+
+                      align="start"
+
+                      sideOffset={10}
+
+                      className="relative w-[280px] overflow-visible rounded-xl p-2 shadow-lg border border-border/40 bg-popover"
+
+                      onMouseEnter={() => handleNavMouseEnter(item.href)}
+
+                      onMouseLeave={handleNavMouseLeave}
+
+                    >
+
+                      <span
+
+                        aria-hidden
+
+                        className="pointer-events-none absolute left-4 -top-[5px] size-2.5 rotate-45 bg-popover border-l border-t border-border/40"
+
+                      />
+
+                      <div className="grid gap-1">
+
+                        {item.children.map((child) => {
+
+                          const isChildActive = location.pathname === child.href
+
+                          const Icon = child.icon
+
+                          return (
+
+                            <DropdownMenuItem key={child.href} asChild className="group rounded-lg p-2.5 cursor-pointer focus:bg-accent focus:text-accent-foreground">
+
+                              <Link
+
+                                to={child.href}
+
+                                className="flex items-start gap-3 w-full"
+
+                              >
+
+                                <div className={cn(
+
+                                  "flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/50 transition-colors",
+
+                                  isChildActive 
+
+                                    ? "bg-primary/10 text-primary border-primary/20" 
+
+                                    : "bg-zinc-50 dark:bg-zinc-900 text-zinc-500 group-hover:text-zinc-900 dark:group-hover:text-zinc-100 group-hover:bg-zinc-100 dark:group-hover:bg-zinc-800"
+
+                                )}>
+
+                                  <Icon className="size-4" />
+
+                                </div>
+
+                                <div className="grid gap-0.5">
+
+                                  <span className={cn(
+
+                                    "text-xs font-semibold leading-none transition-colors",
+
+                                    isChildActive ? "text-primary" : "text-foreground"
+
+                                  )}>
+
+                                    {child.name}
+
+                                  </span>
+
+                                  <span className="text-[10px] text-muted-foreground/80 leading-normal font-normal">
+
+                                    {child.desc}
+
+                                  </span>
+
+                                </div>
+
+                              </Link>
+
+                            </DropdownMenuItem>
+
+                          )
+
+                        })}
+
+                      </div>
+
+                    </DropdownMenuContent>
+
+                  </DropdownMenu>
+
+                </div>
+
+              )
+
+            }
 
             const isActive =
 
@@ -305,21 +564,29 @@ export function SiteHeader() {
 
                 to={item.href}
 
-                className={`transition-colors hover:text-foreground relative py-1 ${
+                className={cn(
 
-                  isActive ? "text-foreground font-semibold" : "text-muted-foreground"
+                  "group flex h-full items-center transition-colors hover:text-foreground relative",
 
-                }`}
+                  isActive ? "text-foreground font-semibold" : "text-muted-foreground",
+
+                )}
 
               >
 
                 {item.name}
 
-                {isActive && (
+                <span
 
-                  <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-full" />
+                  className={cn(
 
-                )}
+                    "absolute bottom-0 -left-1 -right-1 h-0.5 bg-primary rounded-full transition-opacity duration-200",
+
+                    isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+
+                  )}
+
+                />
 
               </Link>
 
@@ -545,9 +812,35 @@ export function SiteHeader() {
 
         {isAuthenticated && (
 
-          <div className="hidden lg:block ml-1">
+          <div
 
-            <DropdownMenu>
+            className="hidden lg:block ml-1"
+
+            onMouseEnter={() => handleNavMouseEnter("user")}
+
+            onMouseLeave={handleNavMouseLeave}
+
+          >
+
+            <DropdownMenu
+
+              open={openNavDropdown === "user"}
+
+              onOpenChange={(open) => {
+
+                if (open) {
+
+                  handleNavMouseEnter("user")
+
+                } else {
+
+                  setOpenNavDropdown(null)
+
+                }
+
+              }}
+
+            >
 
               <DropdownMenuTrigger asChild>
 
@@ -571,7 +864,12 @@ export function SiteHeader() {
 
                   <span className="text-xs font-medium max-w-[80px] truncate">{user?.username}</span>
 
-                  <ChevronDown className="size-3 text-zinc-400" />
+                  <ChevronDown
+                    className={cn(
+                      "size-3 text-zinc-400 transition-transform duration-200",
+                      openNavDropdown === "user" && "rotate-180",
+                    )}
+                  />
 
                 </Button>
 
@@ -586,6 +884,10 @@ export function SiteHeader() {
                 align="end"
 
                 sideOffset={8}
+
+                onMouseEnter={() => handleNavMouseEnter("user")}
+
+                onMouseLeave={handleNavMouseLeave}
 
               >
 

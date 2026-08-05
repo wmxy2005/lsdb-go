@@ -20,13 +20,21 @@ import {
 
   SidebarMenuItem,
 
+  SidebarMenuSub,
+
+  SidebarMenuSubButton,
+
+  SidebarMenuSubItem,
+
   SidebarSeparator,
 
 } from "@/components/ui/sidebar"
 
 import { useAuth } from "@/hooks/use-auth"
 
-import { Archive, ArrowLeftRight, BarChart3, CalendarClock, ChevronUp, Gauge, KeyRound, LogOut, Wrench } from "lucide-react"
+import { Archive, ArrowLeftRight, BarChart3, CalendarClock, ChevronDown, ChevronUp, Gauge, KeyRound, LogOut, MonitorCog, Wrench } from "lucide-react"
+
+import { useEffect, useRef, useState } from "react"
 
 import { Link, useLocation, useNavigate } from "react-router-dom"
 
@@ -62,11 +70,15 @@ const navigation = {
 
   ],
 
-  tools: [
+  toolsSub: [
 
-    { nameKey: "nav.tools", href: "/tool", icon: Wrench },
+    { nameKey: "nav.systemTools", href: "/tool", icon: MonitorCog },
 
     { nameKey: "nav.speedTest", href: "/speedTest", icon: Gauge },
+
+  ],
+
+  tools: [
 
     { nameKey: "nav.transfer", href: "/transfer", icon: ArrowLeftRight },
 
@@ -90,7 +102,49 @@ export function AppSidebar() {
 
   const navigate = useNavigate()
 
+  const toolsActive = navigation.toolsSub.some((item) => location.pathname === item.href)
 
+  const [toolsOpen, setToolsOpen] = useState(toolsActive)
+
+  const [userMenuOpen, setUserMenuOpen] = useState(false)
+
+  const userMenuTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+
+    if (toolsActive) setToolsOpen(true)
+
+  }, [toolsActive])
+
+  const handleUserMenuEnter = () => {
+
+    if (userMenuTimerRef.current) {
+
+      clearTimeout(userMenuTimerRef.current)
+
+      userMenuTimerRef.current = null
+
+    }
+
+    setUserMenuOpen(true)
+
+  }
+
+  const handleUserMenuLeave = () => {
+
+    if (userMenuTimerRef.current) {
+
+      clearTimeout(userMenuTimerRef.current)
+
+    }
+
+    userMenuTimerRef.current = setTimeout(() => {
+
+      setUserMenuOpen(false)
+
+    }, 150)
+
+  }
 
   const handleLogout = async () => {
 
@@ -191,6 +245,66 @@ export function AppSidebar() {
 
             <SidebarMenu className="group-data-[collapsible=icon]:items-center">
 
+              <SidebarMenuItem>
+
+                <SidebarMenuButton
+
+                  isActive={toolsActive}
+
+                  tooltip={t("nav.tools")}
+
+                  onClick={() => setToolsOpen((prev) => !prev)}
+
+                  className="relative gap-3 py-2 h-auto transition-all duration-200 hover:bg-zinc-100 dark:hover:bg-zinc-800/50 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:py-0 group-data-[collapsible=icon]:[&_span]:hidden"
+
+                >
+
+                  <Wrench className={`size-4 transition-colors duration-200 ${toolsActive ? 'text-primary' : 'text-zinc-500 dark:text-zinc-400'}`} />
+
+                  <span className={`font-medium ${toolsActive ? 'text-zinc-900 dark:text-zinc-50 font-semibold' : 'text-zinc-600 dark:text-zinc-300'}`}>{t("nav.tools")}</span>
+
+                  <ChevronDown className={`ml-auto size-3.5 text-zinc-400 transition-transform duration-200 group-data-[collapsible=icon]:hidden ${toolsOpen ? '' : '-rotate-90'}`} />
+
+                </SidebarMenuButton>
+
+                {toolsOpen && (
+
+                  <SidebarMenuSub>
+
+                    {navigation.toolsSub.map((item) => {
+
+                      const label = t(item.nameKey)
+
+                      const isActive = location.pathname === item.href;
+
+                      return (
+
+                        <SidebarMenuSubItem key={item.nameKey}>
+
+                          <SidebarMenuSubButton asChild isActive={isActive}>
+
+                            <Link to={item.href} className="flex items-center gap-2">
+
+                              <item.icon className={`size-4 transition-colors duration-200 ${isActive ? '!text-primary' : '!text-zinc-500 dark:!text-zinc-400'}`} />
+
+                              <span className={`font-medium ${isActive ? 'text-zinc-900 dark:text-zinc-50 font-semibold' : 'text-zinc-600 dark:text-zinc-300'}`}>{label}</span>
+
+                            </Link>
+
+                          </SidebarMenuSubButton>
+
+                        </SidebarMenuSubItem>
+
+                      )
+
+                    })}
+
+                  </SidebarMenuSub>
+
+                )}
+
+              </SidebarMenuItem>
+
               {navigation.tools.map((item) => {
 
                 const label = t(item.nameKey)
@@ -247,7 +361,33 @@ export function AppSidebar() {
 
             {isAuthenticated ? (
 
-              <DropdownMenu>
+              <div
+
+                onMouseEnter={handleUserMenuEnter}
+
+                onMouseLeave={handleUserMenuLeave}
+
+              >
+
+              <DropdownMenu
+
+                open={userMenuOpen}
+
+                onOpenChange={(open) => {
+
+                  if (open) {
+
+                    handleUserMenuEnter()
+
+                  } else {
+
+                    setUserMenuOpen(false)
+
+                  }
+
+                }}
+
+              >
 
                 <DropdownMenuTrigger asChild>
 
@@ -293,6 +433,10 @@ export function AppSidebar() {
 
                   sideOffset={8}
 
+                  onMouseEnter={handleUserMenuEnter}
+
+                  onMouseLeave={handleUserMenuLeave}
+
                 >
 
                   <DropdownMenuItem onClick={() => navigate("/stats")} className="rounded-lg py-2 cursor-pointer">
@@ -334,6 +478,8 @@ export function AppSidebar() {
                 </DropdownMenuContent>
 
               </DropdownMenu>
+
+              </div>
 
             ) : (
 
