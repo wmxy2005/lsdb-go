@@ -417,7 +417,7 @@ export function SiteHeader() {
 
                       className={cn(
 
-                        "group flex h-full items-center gap-1 transition-colors hover:text-foreground relative focus-visible:outline-none",
+                        "group flex h-full items-center gap-1 transition-colors hover:text-foreground focus-visible:outline-none",
 
                         isDropdownActive ? "text-foreground font-semibold" : "text-muted-foreground",
 
@@ -425,25 +425,29 @@ export function SiteHeader() {
 
                     >
 
-                      {item.name}
+                      <span className="relative flex h-full items-center">
+
+                        {item.name}
+
+                        <span
+
+                          className={cn(
+
+                            "absolute bottom-0 left-1 right-1 h-0.5 bg-primary rounded-full transition-opacity duration-200",
+
+                            isDropdownActive || isOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+
+                          )}
+
+                        />
+
+                      </span>
 
                       <ChevronDown
                         className={cn(
                           "size-3 text-zinc-400 transition-transform duration-200",
                           isOpen && "rotate-180",
                         )}
-                      />
-
-                      <span
-
-                        className={cn(
-
-                          "absolute bottom-0 -left-1 -right-1 h-0.5 bg-primary rounded-full transition-opacity duration-200",
-
-                          isDropdownActive || isOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100",
-
-                        )}
-
                       />
 
                     </DropdownMenuTrigger>
@@ -580,7 +584,7 @@ export function SiteHeader() {
 
                   className={cn(
 
-                    "absolute bottom-0 -left-1 -right-1 h-0.5 bg-primary rounded-full transition-opacity duration-200",
+                    "absolute bottom-0 left-1 right-1 h-0.5 bg-primary rounded-full transition-opacity duration-200",
 
                     isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100",
 
