@@ -11,6 +11,7 @@ const BACKEND_ERROR_KEYS: Record<string, string> = {
   'item name is required': 'edit.rename.nameRequired',
   'item source folder does not exist': 'edit.rename.sourceMissing',
   'item target folder already exists': 'edit.rename.targetExists',
+  'api unreachable': 'toast.apiUnreachable',
 };
 
 // Localizes a backend error message: returns the translation for a known

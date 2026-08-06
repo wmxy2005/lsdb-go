@@ -562,7 +562,7 @@ export function ConsoleDialog({
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
-            className="inline-flex min-w-24 items-center justify-center gap-1.5 rounded-lg border-border/60 bg-background/80 px-4 text-xs font-medium shadow-sm hover:bg-zinc-100 dark:hover:bg-zinc-900"
+            className="inline-flex min-w-24 items-center justify-center gap-1.5 rounded-lg px-4 text-xs font-medium"
           >
             <X className="size-3.5" />
             {t('common.close')}

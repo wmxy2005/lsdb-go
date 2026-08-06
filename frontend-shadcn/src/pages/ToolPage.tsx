@@ -4,14 +4,113 @@ import { PageHeader } from '@/components/common/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Switch } from '@/components/ui/switch';
+import { cn } from '@/lib/utils';
 import { usePageTitle } from '@/hooks/use-page-title-context';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Power, RotateCcw, Activity, Loader2, Wrench } from 'lucide-react';
 
 type StreamSample = { time?: string; cpu?: number; uploadSpeed?: number; downloadSpeed?: number };
+
+function PowerConfirmButton({
+  confirmMessage,
+  disabled,
+  loading,
+  loadingLabel,
+  label,
+  icon,
+  variant,
+  className,
+  onConfirm,
+}: {
+  confirmMessage: string;
+  disabled?: boolean;
+  loading?: boolean;
+  loadingLabel: string;
+  label: string;
+  icon: ReactNode;
+  variant: 'destructive' | 'outline';
+  className?: string;
+  onConfirm: () => void;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant={variant}
+          disabled={disabled}
+          className={cn(
+            'h-10 rounded-lg text-xs font-semibold px-4 flex items-center gap-2 transition-all duration-200',
+            className,
+          )}
+        >
+          {loading ? (
+            <>
+              <Loader2 className="size-3.5 animate-spin" />
+              {loadingLabel}
+            </>
+          ) : (
+            <>
+              {icon}
+              {label}
+            </>
+          )}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="center"
+        sideOffset={10}
+        className="relative w-72 overflow-visible rounded-xl border border-border/40 p-4 shadow-lg"
+      >
+        <span
+          aria-hidden
+          className="pointer-events-none absolute left-1/2 -bottom-[5px] size-2.5 -translate-x-1/2 rotate-45 border-r border-b border-border/40 bg-popover"
+        />
+        <div className="flex items-start gap-2.5">
+          <span
+            aria-hidden
+            className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[11px] font-bold leading-none text-white"
+          >
+            !
+          </span>
+          <div className="min-w-0 space-y-1.5">
+            <p className="text-sm font-semibold text-foreground">{t('tool.power.confirmTitle')}</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">{confirmMessage}</p>
+          </div>
+        </div>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 rounded-md px-3 text-xs font-medium"
+            onClick={() => setOpen(false)}
+          >
+            {t('tool.power.confirmNo')}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            className="h-8 rounded-md px-3 text-xs font-medium"
+            onClick={() => {
+              setOpen(false);
+              onConfirm();
+            }}
+          >
+            {t('tool.power.confirmYes')}
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 export default function ToolPage() {
   const { t } = useTranslation();
@@ -57,7 +156,7 @@ export default function ToolPage() {
     };
 
     return () => { active = false; es.close(); };
-  }, [showMonitor]);
+  }, [showMonitor, t]);
 
   return (
     <div className="space-y-6 animate-fade-in-up">
@@ -80,42 +179,28 @@ export default function ToolPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex flex-wrap gap-3">
-              <Button
+              <PowerConfirmButton
                 variant="destructive"
                 disabled={!!loading}
-                onClick={() => handleShutdown(false)}
-                className="h-10 rounded-lg text-xs font-semibold px-4 flex items-center gap-2 transition-all duration-200 shadow-sm"
-              >
-                {loading === 'shutdown' ? (
-                  <>
-                    <Loader2 className="size-3.5 animate-spin" />
-                    {t('tool.power.shuttingDown')}
-                  </>
-                ) : (
-                  <>
-                    <Power className="size-3.5" />
-                    {t('tool.power.safeShutdown')}
-                  </>
-                )}
-              </Button>
-              <Button
+                loading={loading === 'shutdown'}
+                loadingLabel={t('tool.power.shuttingDown')}
+                label={t('tool.power.safeShutdown')}
+                icon={<Power className="size-3.5" />}
+                confirmMessage={t('tool.power.confirmShutdown')}
+                className="shadow-none hover:shadow-[0_16px_30px_var(--destructive-shadow)] data-[state=open]:shadow-[0_16px_30px_var(--destructive-shadow)] active:shadow-[0_8px_18px_var(--destructive-shadow)]"
+                onConfirm={() => void handleShutdown(false)}
+              />
+              <PowerConfirmButton
                 variant="outline"
                 disabled={!!loading}
-                onClick={() => handleShutdown(true)}
-                className="h-10 rounded-lg text-xs font-semibold px-4 flex items-center gap-2 border-red-200 dark:border-red-900/30 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/20 transition-all duration-200"
-              >
-                {loading === 'restart' ? (
-                  <>
-                    <Loader2 className="size-3.5 animate-spin" />
-                    {t('tool.power.restarting')}
-                  </>
-                ) : (
-                  <>
-                    <RotateCcw className="size-3.5" />
-                    {t('tool.power.restart')}
-                  </>
-                )}
-              </Button>
+                loading={loading === 'restart'}
+                loadingLabel={t('tool.power.restarting')}
+                label={t('tool.power.restart')}
+                icon={<RotateCcw className="size-3.5" />}
+                confirmMessage={t('tool.power.confirmRestart')}
+                className="border-red-200 dark:border-red-900/30 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/20 shadow-none hover:shadow-[0_16px_30px_var(--destructive-shadow)] data-[state=open]:shadow-[0_16px_30px_var(--destructive-shadow)] active:shadow-[0_8px_18px_var(--destructive-shadow)]"
+                onConfirm={() => void handleShutdown(true)}
+              />
             </div>
           </CardContent>
         </Card>

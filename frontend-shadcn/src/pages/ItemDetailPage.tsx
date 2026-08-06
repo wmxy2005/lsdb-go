@@ -384,7 +384,7 @@ export default function ItemDetailPage() {
             icon={<Pencil className="size-4" />}
             label={t("action.edit")}
             onClick={() => setEditOpen(true)}
-            className="h-9 rounded-lg text-xs font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-all duration-200 shadow-sm"
+            className="h-9 rounded-lg text-xs font-medium bg-primary text-primary-foreground shadow-none hover:bg-primary-hover hover:shadow-sm hover:-translate-y-px active:translate-y-0 active:shadow-none transition-[background,box-shadow,transform] duration-200"
           />
         </PageActions>
       </div>

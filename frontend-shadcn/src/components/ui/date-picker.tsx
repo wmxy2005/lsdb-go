@@ -361,7 +361,7 @@ export function DatePicker({
                   className={cn(
                     'flex size-8 items-center justify-center rounded-md text-xs transition-colors',
                     selected && sameDay(d, selected)
-                      ? 'bg-primary text-primary-foreground hover:bg-primary/90'
+                      ? 'bg-primary text-primary-foreground hover:bg-primary-hover'
                       : 'hover:bg-accent',
                     !(selected && sameDay(d, selected)) &&
                       sameDay(d, today) &&
@@ -388,7 +388,7 @@ export function DatePicker({
                 className={cn(
                   'flex h-9 items-center justify-center rounded-md text-xs transition-colors',
                   selected && selected.getFullYear() === y
-                    ? 'bg-primary text-primary-foreground hover:bg-primary/90'
+                    ? 'bg-primary text-primary-foreground hover:bg-primary-hover'
                     : 'hover:bg-accent',
                   !(selected && selected.getFullYear() === y) &&
                     y === today.getFullYear() &&

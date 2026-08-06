@@ -34,20 +34,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const login = useCallback(async (username: string, password: string) => {
-    const res = await loginAndStoreToken(username, password);
-    if (res.success) {
-      await refresh();
-      return { success: true };
+    try {
+      const res = await loginAndStoreToken(username, password);
+      if (res.success) {
+        await refresh();
+        return { success: true };
+      }
+      return { success: false, message: res.message };
+    } catch {
+      return { success: false, message: 'api unreachable' };
     }
-    return { success: false, message: res.message };
   }, [refresh]);
 
   const register = useCallback(async (username: string, password: string) => {
-    const res = await authRegister(username, password);
-    if (res.success) {
-      return login(username, password);
+    try {
+      const res = await authRegister(username, password);
+      if (res.success) {
+        return login(username, password);
+      }
+      return { success: false, message: res.message };
+    } catch {
+      return { success: false, message: 'api unreachable' };
     }
-    return { success: false, message: res.message };
   }, [login]);
 
   const logout = useCallback(async () => {

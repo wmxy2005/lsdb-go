@@ -1235,14 +1235,14 @@ export function SchedulePanel() {
               variant="outline"
               onClick={() => handleOpenChange(false)}
               disabled={saving}
-              className="h-9 rounded-lg text-xs font-semibold border-border/60 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors"
+              className="h-9 rounded-lg text-xs font-semibold"
             >
               {t('common.cancel')}
             </Button>
             <Button
               disabled={saving}
               onClick={() => void handleSave()}
-              className="h-9 rounded-lg text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 transition-all duration-200 shadow-sm shadow-primary/10 flex items-center gap-2"
+              className="h-9 rounded-lg text-xs font-semibold bg-primary text-primary-foreground shadow-none hover:bg-primary-hover hover:shadow-sm hover:-translate-y-px active:translate-y-0 active:shadow-none transition-[background,box-shadow,transform] duration-200 flex items-center gap-2"
             >
               {saving ? (
                 <>

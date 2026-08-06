@@ -27,7 +27,7 @@ export function SearchHistoryDropdown({ entries, onSelect, onRemove, onClearAll 
           {t("search.clearHistory")}
         </button>
       </div>
-      <div className="max-h-80 overflow-y-auto p-1">
+      <div className="p-1">
         {entries.map((entry) => (
           <div key={entry} className="group relative">
             <button

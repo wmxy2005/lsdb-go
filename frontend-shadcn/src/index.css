@@ -15,6 +15,11 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-shadow: var(--primary-shadow);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-soft-hover: var(--primary-soft-hover);
+  --color-primary-soft-border: var(--primary-soft-border);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -22,6 +27,9 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-hover: var(--destructive-hover);
+  --color-destructive-shadow: var(--destructive-shadow);
+  --color-surface-shadow: var(--surface-shadow);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -80,6 +88,11 @@
   --popover-foreground: oklch(0.20 0.015 35);
   --primary: oklch(0.59 0.17 38);
   --primary-foreground: oklch(1 0 0);
+  --primary-hover: color-mix(in oklch, var(--primary) 85%, white);
+  --primary-shadow: color-mix(in oklch, var(--primary) 25%, transparent);
+  --primary-soft: color-mix(in oklch, var(--primary) 3%, var(--background));
+  --primary-soft-hover: color-mix(in oklch, var(--primary) 20%, var(--background));
+  --primary-soft-border: color-mix(in oklch, var(--primary) 40%, transparent);
   --secondary: oklch(0.96 0.008 35);
   --secondary-foreground: oklch(0.20 0.015 35);
   --muted: oklch(0.96 0.008 35);
@@ -88,6 +101,9 @@
   --accent-foreground: oklch(0.20 0.015 35);
   --destructive: oklch(0.55 0.22 25);
   --destructive-foreground: oklch(1 0 0);
+  --destructive-hover: color-mix(in oklch, var(--destructive) 85%, white);
+  --destructive-shadow: color-mix(in oklch, var(--destructive) 25%, transparent);
+  --surface-shadow: color-mix(in oklch, var(--foreground) 12%, transparent);
   --border: oklch(0.91 0.01 35);
   --input: oklch(0.91 0.01 35);
   --ring: oklch(0.59 0.17 38);
@@ -115,6 +131,11 @@
   --popover-foreground: oklch(0.98 0.005 35);
   --primary: oklch(0.65 0.16 38);
   --primary-foreground: oklch(0.12 0.01 35);
+  --primary-hover: color-mix(in oklch, var(--primary) 85%, black);
+  --primary-shadow: color-mix(in oklch, var(--primary) 25%, transparent);
+  --primary-soft: color-mix(in oklch, var(--primary) 5%, var(--background));
+  --primary-soft-hover: color-mix(in oklch, var(--primary) 28%, var(--background));
+  --primary-soft-border: color-mix(in oklch, var(--primary) 45%, transparent);
   --secondary: oklch(0.22 0.01 35);
   --secondary-foreground: oklch(0.98 0.005 35);
   --muted: oklch(0.22 0.01 35);
@@ -123,6 +144,9 @@
   --accent-foreground: oklch(0.98 0.005 35);
   --destructive: oklch(0.45 0.18 25);
   --destructive-foreground: oklch(0.98 0.005 35);
+  --destructive-hover: color-mix(in oklch, var(--destructive) 85%, black);
+  --destructive-shadow: color-mix(in oklch, var(--destructive) 25%, transparent);
+  --surface-shadow: color-mix(in oklch, var(--foreground) 18%, transparent);
   --border: oklch(0.26 0.01 35);
   --input: oklch(0.26 0.01 35);
   --ring: oklch(0.65 0.16 38);

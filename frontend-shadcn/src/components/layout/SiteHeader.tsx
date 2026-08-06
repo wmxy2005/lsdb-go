@@ -74,7 +74,11 @@ export function SiteHeader() {
 
   const dropdownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  const navHoveringRef = useRef(false)
+
   const handleNavMouseEnter = (href: string) => {
+
+    navHoveringRef.current = true
 
     if (dropdownTimerRef.current) {
 
@@ -90,6 +94,8 @@ export function SiteHeader() {
 
   const handleNavMouseLeave = () => {
 
+    navHoveringRef.current = false
+
     if (dropdownTimerRef.current) {
 
       clearTimeout(dropdownTimerRef.current)
@@ -98,9 +104,49 @@ export function SiteHeader() {
 
     dropdownTimerRef.current = setTimeout(() => {
 
-      setOpenNavDropdown(null)
+      if (!navHoveringRef.current) {
+
+        setOpenNavDropdown(null)
+
+      }
 
     }, 150)
+
+  }
+
+  const closeNavDropdown = () => {
+
+    navHoveringRef.current = false
+
+    if (dropdownTimerRef.current) {
+
+      clearTimeout(dropdownTimerRef.current)
+
+      dropdownTimerRef.current = null
+
+    }
+
+    setOpenNavDropdown(null)
+
+  }
+
+  const handleNavOpenChange = (href: string, open: boolean) => {
+
+    if (open) {
+
+      handleNavMouseEnter(href)
+
+      return
+
+    }
+
+    // Hover-opened menus stay open on click; only mouse leave closes them.
+
+    if (!navHoveringRef.current) {
+
+      setOpenNavDropdown(null)
+
+    }
 
   }
 
@@ -196,6 +242,8 @@ export function SiteHeader() {
 
         ? [
 
+            { name: t("nav.transfer"), href: "/transfer" },
+
             {
 
               name: t("nav.tools"),
@@ -228,11 +276,21 @@ export function SiteHeader() {
 
                 },
 
+                {
+
+                  name: t("nav.schedules"),
+
+                  href: "/schedules",
+
+                  desc: t("nav.schedulesDesc"),
+
+                  icon: CalendarClock,
+
+                },
+
               ],
 
             },
-
-            { name: t("nav.transfer"), href: "/transfer" },
 
           ]
 
@@ -397,19 +455,7 @@ export function SiteHeader() {
 
                     open={isOpen}
 
-                    onOpenChange={(open) => {
-
-                      if (open) {
-
-                        handleNavMouseEnter(item.href)
-
-                      } else {
-
-                        setOpenNavDropdown(null)
-
-                      }
-
-                    }}
+                    onOpenChange={(open) => handleNavOpenChange(item.href, open)}
 
                   >
 
@@ -484,7 +530,17 @@ export function SiteHeader() {
 
                           return (
 
-                            <DropdownMenuItem key={child.href} asChild className="group rounded-lg p-2.5 cursor-pointer focus:bg-accent focus:text-accent-foreground">
+                            <DropdownMenuItem
+
+                              key={child.href}
+
+                              asChild
+
+                              className="group rounded-lg p-2.5 cursor-pointer focus:bg-accent focus:text-accent-foreground"
+
+                              onSelect={closeNavDropdown}
+
+                            >
 
                               <Link
 
@@ -830,19 +886,7 @@ export function SiteHeader() {
 
               open={openNavDropdown === "user"}
 
-              onOpenChange={(open) => {
-
-                if (open) {
-
-                  handleNavMouseEnter("user")
-
-                } else {
-
-                  setOpenNavDropdown(null)
-
-                }
-
-              }}
+              onOpenChange={(open) => handleNavOpenChange("user", open)}
 
             >
 
@@ -899,6 +943,8 @@ export function SiteHeader() {
 
                   onClick={() => navigate("/stats")}
 
+                  onSelect={closeNavDropdown}
+
                   className="rounded-lg py-2 cursor-pointer"
 
                 >
@@ -909,25 +955,11 @@ export function SiteHeader() {
 
                 </DropdownMenuItem>
 
-                {showCmdFeatures ? (
-                  <DropdownMenuItem
-
-                    onClick={() => navigate("/schedules")}
-
-                    className="rounded-lg py-2 cursor-pointer"
-
-                  >
-
-                    <CalendarClock className="mr-2.5 size-4" />
-
-                    <span className="font-medium">{t("nav.schedules")}</span>
-
-                  </DropdownMenuItem>
-                ) : null}
-
                 <DropdownMenuItem
 
                   onClick={() => navigate("/change-password")}
+
+                  onSelect={closeNavDropdown}
 
                   className="rounded-lg py-2 cursor-pointer"
 
@@ -944,6 +976,8 @@ export function SiteHeader() {
                 <DropdownMenuItem
 
                   onClick={handleLogout}
+
+                  onSelect={closeNavDropdown}
 
                   className="text-destructive focus:text-destructive focus:bg-destructive/10 rounded-lg py-2 cursor-pointer"
 

@@ -37,9 +37,10 @@ export function MobileNavSheet({
         <div className="flex flex-col gap-6 px-6 py-4">
           <nav className="flex flex-col gap-1">
             <NavLink to="/items" className={navLinkClass} onClick={close}>{t('nav.items')}</NavLink>
-            <NavLink to="/tool" className={navLinkClass} onClick={close}>{t('nav.tools')}</NavLink>
-            <NavLink to="/speedTest" className={navLinkClass} onClick={close}>{t('nav.speedTest')}</NavLink>
             <NavLink to="/transfer" className={navLinkClass} onClick={close}>{t('nav.transfer')}</NavLink>
+            <NavLink to="/tool" className={navLinkClass} onClick={close}>{t('nav.systemTools')}</NavLink>
+            <NavLink to="/speedTest" className={navLinkClass} onClick={close}>{t('nav.speedTest')}</NavLink>
+            <NavLink to="/schedules" className={navLinkClass} onClick={close}>{t('nav.schedules')}</NavLink>
           </nav>
           {isAuthenticated && (
             <SearchBar variant="mobile" onSubmitted={close} />

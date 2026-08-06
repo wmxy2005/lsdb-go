@@ -78,15 +78,15 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
       action: () => navigate("/items"),
       shortcut: "G I",
     },
-    {
-      id: "stats",
-      name: t("commandMenu.stats"),
-      category: "navigation",
-      icon: BarChart3,
-      action: () => navigate("/stats"),
-      shortcut: "G A",
-    },
     ...(showCmdFeatures ? [
+    {
+      id: "transfer",
+      name: t("commandMenu.transfer"),
+      category: "navigation" as const,
+      icon: ArrowLeftRight,
+      action: () => navigate("/transfer"),
+      shortcut: "G R",
+    },
     {
       id: "tool",
       name: t("commandMenu.toolbox"),
@@ -94,14 +94,6 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
       icon: Wrench,
       action: () => navigate("/tool"),
       shortcut: "G T",
-    },
-    {
-      id: "schedules",
-      name: t("commandMenu.schedules"),
-      category: "navigation" as const,
-      icon: CalendarClock,
-      action: () => navigate("/schedules"),
-      shortcut: "G C",
     },
     {
       id: "speedTest",
@@ -112,14 +104,22 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
       shortcut: "G S",
     },
     {
-      id: "transfer",
-      name: t("commandMenu.transfer"),
+      id: "schedules",
+      name: t("commandMenu.schedules"),
       category: "navigation" as const,
-      icon: ArrowLeftRight,
-      action: () => navigate("/transfer"),
-      shortcut: "G R",
+      icon: CalendarClock,
+      action: () => navigate("/schedules"),
+      shortcut: "G C",
     },
     ] : []),
+    {
+      id: "stats",
+      name: t("commandMenu.stats"),
+      category: "navigation",
+      icon: BarChart3,
+      action: () => navigate("/stats"),
+      shortcut: "G A",
+    },
     {
       id: "theme",
       name: t("commandMenu.toggleTheme", {
@@ -311,7 +311,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
           />
         </div>
 
-        <div className="max-h-[400px] overflow-y-auto p-2 space-y-3">
+        <div className="max-h-[480px] overflow-y-auto p-2 space-y-3">
           {showArchiveSection && (
             <div className="space-y-1">
               <div className="px-3 py-1.5 text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">

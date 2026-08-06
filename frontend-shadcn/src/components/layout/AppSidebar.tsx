@@ -76,6 +76,8 @@ const navigation = {
 
     { nameKey: "nav.speedTest", href: "/speedTest", icon: Gauge },
 
+    { nameKey: "nav.schedules", href: "/schedules", icon: CalendarClock },
+
   ],
 
   tools: [
@@ -245,6 +247,44 @@ export function AppSidebar() {
 
             <SidebarMenu className="group-data-[collapsible=icon]:items-center">
 
+              {navigation.tools.map((item) => {
+
+                const label = t(item.nameKey)
+
+                const isActive = location.pathname === item.href;
+
+                return (
+
+                  <SidebarMenuItem key={item.nameKey}>
+
+                    <SidebarMenuButton
+
+                      asChild
+
+                      isActive={isActive}
+
+                      tooltip={label}
+
+                      className="relative transition-all duration-200 hover:bg-zinc-100 dark:hover:bg-zinc-800/50 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:[&_span]:hidden"
+
+                    >
+
+                      <Link to={item.href} className="flex items-center gap-3 py-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:py-0">
+
+                        <item.icon className={`size-4 transition-colors duration-200 ${isActive ? 'text-primary' : 'text-zinc-500 dark:text-zinc-400'}`} />
+
+                        <span className={`font-medium ${isActive ? 'text-zinc-900 dark:text-zinc-50 font-semibold' : 'text-zinc-600 dark:text-zinc-300'}`}>{label}</span>
+
+                      </Link>
+
+                    </SidebarMenuButton>
+
+                  </SidebarMenuItem>
+
+                )
+
+              })}
+
               <SidebarMenuItem>
 
                 <SidebarMenuButton
@@ -304,44 +344,6 @@ export function AppSidebar() {
                 )}
 
               </SidebarMenuItem>
-
-              {navigation.tools.map((item) => {
-
-                const label = t(item.nameKey)
-
-                const isActive = location.pathname === item.href;
-
-                return (
-
-                  <SidebarMenuItem key={item.nameKey}>
-
-                    <SidebarMenuButton
-
-                      asChild
-
-                      isActive={isActive}
-
-                      tooltip={label}
-
-                      className="relative transition-all duration-200 hover:bg-zinc-100 dark:hover:bg-zinc-800/50 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:[&_span]:hidden"
-
-                    >
-
-                      <Link to={item.href} className="flex items-center gap-3 py-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:py-0">
-
-                        <item.icon className={`size-4 transition-colors duration-200 ${isActive ? 'text-primary' : 'text-zinc-500 dark:text-zinc-400'}`} />
-
-                        <span className={`font-medium ${isActive ? 'text-zinc-900 dark:text-zinc-50 font-semibold' : 'text-zinc-600 dark:text-zinc-300'}`}>{label}</span>
-
-                      </Link>
-
-                    </SidebarMenuButton>
-
-                  </SidebarMenuItem>
-
-                )
-
-              })}
 
             </SidebarMenu>
 
@@ -446,16 +448,6 @@ export function AppSidebar() {
                     <span className="font-medium">{t("nav.stats")}</span>
 
                   </DropdownMenuItem>
-
-                  {showCmdFeatures ? (
-                    <DropdownMenuItem onClick={() => navigate("/schedules")} className="rounded-lg py-2 cursor-pointer">
-
-                      <CalendarClock className="mr-2.5 size-4" />
-
-                      <span className="font-medium">{t("nav.schedules")}</span>
-
-                    </DropdownMenuItem>
-                  ) : null}
 
                   <DropdownMenuItem onClick={() => navigate("/change-password")} className="rounded-lg py-2 cursor-pointer">
 

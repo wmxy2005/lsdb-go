@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PasswordInput } from '@/components/auth/PasswordInput'
 import { useAuth } from '@/hooks/use-auth'
 import { apiErrorMessage } from '@/lib/api-error'
@@ -20,8 +21,9 @@ export function LoginPanel({ onSuccess }: { onSuccess?: () => void }) {
 
   const isRegister = mode === 'register'
 
-  const toggleMode = () => {
-    setMode((prev) => (prev === 'login' ? 'register' : 'login'))
+  const handleModeChange = (value: string) => {
+    if (value !== 'login' && value !== 'register') return
+    setMode(value)
     setPassword('')
     setConfirmPassword('')
   }
@@ -41,13 +43,18 @@ export function LoginPanel({ onSuccess }: { onSuccess?: () => void }) {
     }
 
     setLoading(true)
-    const res = isRegister ? await register(username, password) : await login(username, password)
-    if (res.success) {
-      onSuccess?.()
-    } else {
-      toast.error(apiErrorMessage(t, res.message, isRegister ? 'toast.registerFailed' : 'toast.loginFailed'))
+    try {
+      const res = isRegister ? await register(username, password) : await login(username, password)
+      if (res.success) {
+        onSuccess?.()
+      } else {
+        toast.error(apiErrorMessage(t, res.message, isRegister ? 'toast.registerFailed' : 'toast.loginFailed'))
+      }
+    } catch {
+      toast.error(t('toast.apiUnreachable'))
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   return (
@@ -60,9 +67,22 @@ export function LoginPanel({ onSuccess }: { onSuccess?: () => void }) {
             <p className="text-sm text-muted-foreground">{t('auth.platformTagline')}</p>
           </div>
 
-          <div className="mb-6 border-b border-border/60 pb-3 text-center text-sm font-medium text-foreground">
-            {t(isRegister ? 'auth.accountRegister' : 'auth.accountLogin')}
-          </div>
+          <Tabs value={mode} onValueChange={handleModeChange} className="mb-6">
+            <TabsList className="flex h-9 w-full items-center gap-1 rounded-lg border border-border/60 bg-zinc-100/50 p-1 dark:bg-zinc-900/30">
+              <TabsTrigger
+                value="login"
+                className="h-7 flex-1 rounded-md px-2 text-xs font-semibold shadow-none transition-all duration-200 data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm data-[state=active]:ring-1 data-[state=active]:ring-primary/20 data-[state=inactive]:text-muted-foreground data-[state=inactive]:shadow-none hover:data-[state=inactive]:bg-background/70 hover:data-[state=inactive]:text-foreground"
+              >
+                {t('auth.accountLogin')}
+              </TabsTrigger>
+              <TabsTrigger
+                value="register"
+                className="h-7 flex-1 rounded-md px-2 text-xs font-semibold shadow-none transition-all duration-200 data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm data-[state=active]:ring-1 data-[state=active]:ring-primary/20 data-[state=inactive]:text-muted-foreground data-[state=inactive]:shadow-none hover:data-[state=inactive]:bg-background/70 hover:data-[state=inactive]:text-foreground"
+              >
+                {t('auth.accountRegister')}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="relative">
@@ -101,17 +121,6 @@ export function LoginPanel({ onSuccess }: { onSuccess?: () => void }) {
               )}
             </Button>
           </form>
-
-          <div className="mt-6 text-center text-sm text-muted-foreground">
-            {t(isRegister ? 'auth.haveAccount' : 'auth.noAccount')}{' '}
-            <button
-              type="button"
-              onClick={toggleMode}
-              className="font-medium text-foreground underline-offset-4 hover:underline"
-            >
-              {t(isRegister ? 'auth.toLogin' : 'auth.toRegister')}
-            </button>
-          </div>
         </CardContent>
       </Card>
     </div>

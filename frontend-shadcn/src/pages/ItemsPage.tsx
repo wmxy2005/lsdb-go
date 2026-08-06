@@ -14,6 +14,7 @@ import { Combobox, type ComboboxEntry } from '@/components/ui/combobox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DatePicker } from '@/components/ui/date-picker';
 import { CONFIG } from '@/constants';
 import { useResLists, type ResBaseItem as ResBaseListItem } from '@/lib/config-store';
@@ -62,6 +63,11 @@ const filterSelectClass = `h-9 bg-background/50 border-border/60 rounded-lg text
 
 const filterChipClass = 'h-6 text-[10px] font-medium px-2.5 rounded-md';
 
+const itemsSegmentListClass =
+  'h-auto min-h-9 flex-wrap justify-start gap-1 rounded-lg border border-border/60 bg-zinc-100/50 p-1 dark:bg-zinc-900/30';
+const itemsSegmentTriggerClass =
+  'h-7 rounded-md px-3 text-xs font-medium transition-all duration-200 active:scale-95 data-[state=active]:bg-background data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:shadow-sm data-[state=active]:ring-1 data-[state=active]:ring-primary/20 data-[state=inactive]:text-muted-foreground data-[state=inactive]:shadow-none hover:data-[state=inactive]:bg-background hover:data-[state=inactive]:text-foreground hover:data-[state=inactive]:shadow-sm';
+
 type ResBaseItem = ResBaseListItem;
 
 function getGroupedResBases(resBaseList: ResBaseItem[]) {
@@ -101,7 +107,7 @@ function RelatedRoleButtons({ roleList }: { roleList: RoleListItem[] }) {
           <Button
             key={`${role.id}-${role.tagIndex ?? 0}`}
             variant="outline"
-            className="rounded-full h-9 pl-1 pr-3 gap-2 font-semibold text-primary border-primary/30 hover:bg-primary/5"
+            className="rounded-full h-9 pl-1 pr-3 gap-2 font-semibold"
             asChild
           >
             <Link to={`/items/role/${role.id}`}>
@@ -520,26 +526,22 @@ export default function ItemsPage() {
           {/* Resource Types Buttons */}
           <div className="flex flex-col gap-1.5">
             <span className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider self-start">{t('items.filter.displayType')}</span>
-            <div className="flex items-center gap-1 rounded-lg border border-border/60 bg-zinc-100/50 dark:bg-zinc-900/30 p-1 h-9">
-              {resTypeList.map((typeItem) => {
-                const isSelected = params.type === typeItem.name || (!params.type && !typeItem.name);
-                return (
-                  <Button
-                    key={typeItem.name || 'all'}
-                    size="sm"
-                    variant={isSelected ? 'secondary' : 'ghost'}
-                    className={`h-7 cursor-pointer rounded-md px-3 text-xs font-medium transition-all duration-200 active:scale-95 ${
-                      isSelected
-                        ? 'bg-background text-primary font-semibold shadow-sm ring-1 ring-primary/20 hover:bg-background'
-                        : 'text-muted-foreground hover:text-foreground hover:bg-background hover:shadow-sm'
-                    }`}
-                    onClick={() => applyFilter({ type: typeItem.name || null })}
+            <Tabs
+              value={params.type || '__all__'}
+              onValueChange={(value) => applyFilter({ type: value === '__all__' ? null : value })}
+            >
+              <TabsList className={itemsSegmentListClass}>
+                {resTypeList.map((typeItem) => (
+                  <TabsTrigger
+                    key={typeItem.name || '__all__'}
+                    value={typeItem.name || '__all__'}
+                    className={itemsSegmentTriggerClass}
                   >
                     {resTypeLabel(t, typeItem.name)}
-                  </Button>
-                );
-              })}
-            </div>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -590,33 +592,29 @@ export default function ItemsPage() {
             {/* View Mode */}
             <div className="flex flex-col gap-1.5">
               <span className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">{t('items.view.mode')}</span>
-              <div className="flex h-9 items-center gap-1 rounded-lg border border-border/60 bg-zinc-100/50 p-1 dark:bg-zinc-900/30">
-                {[
-                  { value: 'card' as const, icon: LayoutGrid, label: t('items.view.card') },
-                  { value: 'list' as const, icon: List, label: t('items.view.list') },
-                ].map(({ value, icon: Icon, label }) => {
-                  const isSelected = viewMode === value;
-                  return (
-                    <Button
-                      key={value}
-                      type="button"
-                      size="icon"
-                      variant={isSelected ? 'secondary' : 'ghost'}
-                      className={`h-7 w-7 cursor-pointer rounded-md transition-all duration-200 active:scale-95 ${
-                        isSelected
-                          ? 'bg-background text-primary shadow-sm ring-1 ring-primary/20 hover:bg-background'
-                          : 'text-muted-foreground hover:bg-background hover:text-foreground hover:shadow-sm'
-                      }`}
-                      title={label}
-                      aria-label={label}
-                      aria-pressed={isSelected}
-                      onClick={() => handleViewModeChange(value)}
-                    >
-                      <Icon className="size-3.5" />
-                    </Button>
-                  );
-                })}
-              </div>
+              <Tabs
+                value={viewMode}
+                onValueChange={(value) => handleViewModeChange(value as ItemsViewMode)}
+              >
+                <TabsList className={itemsSegmentListClass}>
+                  <TabsTrigger
+                    value="card"
+                    title={t('items.view.card')}
+                    aria-label={t('items.view.card')}
+                    className={cn(itemsSegmentTriggerClass, 'px-2')}
+                  >
+                    <LayoutGrid className="size-3.5" />
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="list"
+                    title={t('items.view.list')}
+                    aria-label={t('items.view.list')}
+                    className={cn(itemsSegmentTriggerClass, 'px-2')}
+                  >
+                    <List className="size-3.5" />
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
             </div>
           </div>
         </div>
@@ -709,7 +707,7 @@ export default function ItemsPage() {
                 </Button>
                 <Button
                   size="sm"
-                  className="h-8 rounded-lg text-xs font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-all duration-200 shadow-sm"
+                  className="h-8 rounded-lg text-xs font-medium bg-primary text-primary-foreground shadow-none hover:bg-primary-hover hover:shadow-sm hover:-translate-y-px active:translate-y-0 active:shadow-none transition-[background,box-shadow,transform] duration-200"
                   onClick={() => {
                     const keyword = (document.getElementById('filter-keyword') as HTMLInputElement)?.value;
                     const tag = (document.getElementById('filter-tag') as HTMLInputElement)?.value;
