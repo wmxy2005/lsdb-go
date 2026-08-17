@@ -71,13 +71,13 @@ export function LoginPanel({ onSuccess }: { onSuccess?: () => void }) {
             <TabsList className="flex h-9 w-full items-center gap-1 rounded-lg border border-border/60 bg-zinc-100/50 p-1 dark:bg-zinc-900/30">
               <TabsTrigger
                 value="login"
-                className="h-7 flex-1 rounded-md px-2 text-xs font-semibold shadow-none transition-all duration-200 data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm data-[state=active]:ring-1 data-[state=active]:ring-primary/20 data-[state=inactive]:text-muted-foreground data-[state=inactive]:shadow-none hover:data-[state=inactive]:bg-background/70 hover:data-[state=inactive]:text-foreground"
+                className="h-7 flex-1 rounded-md px-2 text-xs font-semibold shadow-none transition-all duration-200 data-[state=active]:text-primary data-[state=inactive]:text-muted-foreground hover:data-[state=inactive]:text-foreground"
               >
                 {t('auth.accountLogin')}
               </TabsTrigger>
               <TabsTrigger
                 value="register"
-                className="h-7 flex-1 rounded-md px-2 text-xs font-semibold shadow-none transition-all duration-200 data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm data-[state=active]:ring-1 data-[state=active]:ring-primary/20 data-[state=inactive]:text-muted-foreground data-[state=inactive]:shadow-none hover:data-[state=inactive]:bg-background/70 hover:data-[state=inactive]:text-foreground"
+                className="h-7 flex-1 rounded-md px-2 text-xs font-semibold shadow-none transition-all duration-200 data-[state=active]:text-primary data-[state=inactive]:text-muted-foreground hover:data-[state=inactive]:text-foreground"
               >
                 {t('auth.accountRegister')}
               </TabsTrigger>
@@ -120,6 +120,7 @@ export function LoginPanel({ onSuccess }: { onSuccess?: () => void }) {
                 t(isRegister ? 'auth.registerSubmit' : 'auth.submit')
               )}
             </Button>
+            {!isRegister && <div className="h-11" aria-hidden />}
           </form>
         </CardContent>
       </Card>

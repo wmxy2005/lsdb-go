@@ -66,7 +66,7 @@ const filterChipClass = 'h-6 text-[10px] font-medium px-2.5 rounded-md';
 const itemsSegmentListClass =
   'h-auto min-h-9 flex-wrap justify-start gap-1 rounded-lg border border-border/60 bg-zinc-100/50 p-1 dark:bg-zinc-900/30';
 const itemsSegmentTriggerClass =
-  'h-7 rounded-md px-3 text-xs font-medium transition-all duration-200 active:scale-95 data-[state=active]:bg-background data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:shadow-sm data-[state=active]:ring-1 data-[state=active]:ring-primary/20 data-[state=inactive]:text-muted-foreground data-[state=inactive]:shadow-none hover:data-[state=inactive]:bg-background hover:data-[state=inactive]:text-foreground hover:data-[state=inactive]:shadow-sm';
+  'h-7 rounded-md px-3 text-xs font-medium transition-all duration-200 active:scale-95 data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=inactive]:text-muted-foreground hover:data-[state=inactive]:text-foreground';
 
 type ResBaseItem = ResBaseListItem;
 

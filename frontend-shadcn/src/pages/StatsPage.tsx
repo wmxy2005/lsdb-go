@@ -64,7 +64,7 @@ const RANGE_VALUES = ['all', 'today', '7d', '30d', '90d', '6m', '1y'] as const;
 const statsSegmentListClass =
   'h-auto min-h-9 flex-wrap justify-start gap-1 rounded-lg border border-border/60 bg-zinc-100/50 p-1 dark:bg-zinc-900/30';
 const statsSegmentTriggerClass =
-  'h-7 rounded-md px-3 text-xs font-medium transition-all duration-200 active:scale-95 data-[state=active]:bg-background data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:shadow-sm data-[state=active]:ring-1 data-[state=active]:ring-primary/20 data-[state=inactive]:text-muted-foreground data-[state=inactive]:shadow-none hover:data-[state=inactive]:bg-background hover:data-[state=inactive]:text-foreground hover:data-[state=inactive]:shadow-sm';
+  'h-7 rounded-md px-3 text-xs font-medium transition-all duration-200 active:scale-95 data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=inactive]:text-muted-foreground hover:data-[state=inactive]:text-foreground';
 
 // View state (stats/logs mode, active tab, kind filter, user selection and
 // logs pagination) lives in the URL (history: replace) so navigating to a
@@ -542,29 +542,31 @@ export default function StatsPage() {
             );
 
             if (activeMode === 'stats') {
+              const handleTabChange = (value: string) => {
+                void setViewParams({ tab: value === 'keyword' ? null : value });
+              };
               return (
-                <Tabs
-                  value={activeTab}
-                  onValueChange={(value) =>
-                    void setViewParams({ tab: value === 'keyword' ? null : value })
-                  }
-                >
+                <div>
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                    <TabsList className={statsSegmentListClass}>
-                      {KINDS.map((kind) => (
-                        <TabsTrigger key={kind} value={kind} className={statsSegmentTriggerClass}>
-                          {t(`stats.kind.${kind}`)}
-                        </TabsTrigger>
-                      ))}
-                    </TabsList>
+                    <Tabs value={activeTab} onValueChange={handleTabChange}>
+                      <TabsList className={statsSegmentListClass}>
+                        {KINDS.map((kind) => (
+                          <TabsTrigger key={kind} value={kind} className={statsSegmentTriggerClass}>
+                            {t(`stats.kind.${kind}`)}
+                          </TabsTrigger>
+                        ))}
+                      </TabsList>
+                    </Tabs>
                     {modeSwitch}
                   </div>
-                  {KINDS.map((kind) => (
-                    <TabsContent key={kind} value={kind}>
-                      <VisitStatsSection kind={kind} entries={stats.kinds[kind] ?? []} />
-                    </TabsContent>
-                  ))}
-                </Tabs>
+                  <Tabs value={activeTab} onValueChange={handleTabChange}>
+                    {KINDS.map((kind) => (
+                      <TabsContent key={kind} value={kind}>
+                        <VisitStatsSection kind={kind} entries={stats.kinds[kind] ?? []} />
+                      </TabsContent>
+                    ))}
+                  </Tabs>
+                </div>
               );
             }
 
