@@ -67,7 +67,7 @@ export default function RolePage() {
             variant="outline"
             size="icon"
             onClick={() => navigate(-1)}
-            className="h-8 w-8 rounded-lg border-border/60 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors"
+            className="h-8 w-8"
             title={t('common.back')}
           >
             <ChevronLeft className="size-4" />
@@ -84,7 +84,7 @@ export default function RolePage() {
             icon={<FolderOpen className="size-4" />}
             label={t('action.openFolder')}
             onClick={handleOpenFolder}
-            className="h-9 rounded-lg border-border/60 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 text-xs font-medium"
+            className="h-9 text-xs font-medium"
           />
         </PageActions>
       </div>

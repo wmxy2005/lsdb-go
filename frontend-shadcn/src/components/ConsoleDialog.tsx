@@ -549,7 +549,7 @@ export function ConsoleDialog({
               variant="destructive"
               disabled={aborting}
               onClick={() => void handleAbort()}
-              className="inline-flex min-w-24 items-center justify-center gap-1.5 rounded-lg px-4 text-xs font-medium shadow-sm"
+              className="inline-flex min-w-24 items-center justify-center gap-1.5 px-4 text-xs font-medium"
             >
               {aborting ? (
                 <LoaderCircle className="size-3.5 animate-spin" />
@@ -562,7 +562,7 @@ export function ConsoleDialog({
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
-            className="inline-flex min-w-24 items-center justify-center gap-1.5 rounded-lg px-4 text-xs font-medium"
+            className="inline-flex min-w-24 items-center justify-center gap-1.5 px-4 text-xs font-medium"
           >
             <X className="size-3.5" />
             {t('common.close')}

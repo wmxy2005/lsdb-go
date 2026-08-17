@@ -699,7 +699,7 @@ export default function ItemsPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  className="h-8 rounded-lg text-xs font-medium transition-all duration-200"
+                  className="h-8 text-xs font-medium"
                   onClick={resetFilter}
                 >
                   <RotateCcw className="mr-1.5 size-3.5" />
@@ -707,7 +707,7 @@ export default function ItemsPage() {
                 </Button>
                 <Button
                   size="sm"
-                  className="h-8 rounded-lg text-xs font-medium bg-primary text-primary-foreground shadow-none hover:bg-primary-hover hover:shadow-sm hover:-translate-y-px active:translate-y-0 active:shadow-none transition-[background,box-shadow,transform] duration-200"
+                  className="h-8 text-xs font-medium"
                   onClick={() => {
                     const keyword = (document.getElementById('filter-keyword') as HTMLInputElement)?.value;
                     const tag = (document.getElementById('filter-tag') as HTMLInputElement)?.value;

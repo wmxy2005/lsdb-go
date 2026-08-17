@@ -20,6 +20,8 @@
   --color-primary-soft: var(--primary-soft);
   --color-primary-soft-hover: var(--primary-soft-hover);
   --color-primary-soft-border: var(--primary-soft-border);
+  --color-btn-solid-overlay: var(--btn-solid-overlay);
+  --color-btn-outline-overlay: var(--btn-outline-overlay);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -88,11 +90,13 @@
   --popover-foreground: oklch(0.20 0.015 35);
   --primary: oklch(0.59 0.17 38);
   --primary-foreground: oklch(1 0 0);
-  --primary-hover: color-mix(in oklch, var(--primary) 85%, white);
-  --primary-shadow: color-mix(in oklch, var(--primary) 25%, transparent);
+  --primary-hover: color-mix(in oklch, var(--primary) 70%, white);
+  --primary-shadow: color-mix(in oklch, var(--primary) 32%, transparent);
   --primary-soft: color-mix(in oklch, var(--primary) 3%, var(--background));
   --primary-soft-hover: color-mix(in oklch, var(--primary) 20%, var(--background));
   --primary-soft-border: color-mix(in oklch, var(--primary) 40%, transparent);
+  --btn-solid-overlay: hsla(0, 0%, 100%, 0.3);
+  --btn-outline-overlay: rgba(0, 0, 0, 0.05);
   --secondary: oklch(0.96 0.008 35);
   --secondary-foreground: oklch(0.20 0.015 35);
   --muted: oklch(0.96 0.008 35);
@@ -101,8 +105,8 @@
   --accent-foreground: oklch(0.20 0.015 35);
   --destructive: oklch(0.55 0.22 25);
   --destructive-foreground: oklch(1 0 0);
-  --destructive-hover: color-mix(in oklch, var(--destructive) 85%, white);
-  --destructive-shadow: color-mix(in oklch, var(--destructive) 25%, transparent);
+  --destructive-hover: color-mix(in oklch, var(--destructive) 70%, white);
+  --destructive-shadow: color-mix(in oklch, var(--destructive) 32%, transparent);
   --surface-shadow: color-mix(in oklch, var(--foreground) 12%, transparent);
   --border: oklch(0.91 0.01 35);
   --input: oklch(0.91 0.01 35);
@@ -131,11 +135,13 @@
   --popover-foreground: oklch(0.98 0.005 35);
   --primary: oklch(0.65 0.16 38);
   --primary-foreground: oklch(0.12 0.01 35);
-  --primary-hover: color-mix(in oklch, var(--primary) 85%, black);
-  --primary-shadow: color-mix(in oklch, var(--primary) 25%, transparent);
+  --primary-hover: color-mix(in oklch, var(--primary) 70%, black);
+  --primary-shadow: color-mix(in oklch, var(--primary) 38%, transparent);
   --primary-soft: color-mix(in oklch, var(--primary) 5%, var(--background));
   --primary-soft-hover: color-mix(in oklch, var(--primary) 28%, var(--background));
   --primary-soft-border: color-mix(in oklch, var(--primary) 45%, transparent);
+  --btn-solid-overlay: rgba(0, 0, 0, 0.2);
+  --btn-outline-overlay: hsla(0, 0%, 100%, 0.2);
   --secondary: oklch(0.22 0.01 35);
   --secondary-foreground: oklch(0.98 0.005 35);
   --muted: oklch(0.22 0.01 35);
@@ -144,8 +150,8 @@
   --accent-foreground: oklch(0.98 0.005 35);
   --destructive: oklch(0.45 0.18 25);
   --destructive-foreground: oklch(0.98 0.005 35);
-  --destructive-hover: color-mix(in oklch, var(--destructive) 85%, black);
-  --destructive-shadow: color-mix(in oklch, var(--destructive) 25%, transparent);
+  --destructive-hover: color-mix(in oklch, var(--destructive) 70%, black);
+  --destructive-shadow: color-mix(in oklch, var(--destructive) 38%, transparent);
   --surface-shadow: color-mix(in oklch, var(--foreground) 18%, transparent);
   --border: oklch(0.26 0.01 35);
   --input: oklch(0.26 0.01 35);
@@ -239,6 +245,33 @@
 .media-preview-close:focus-visible {
   opacity: 1;
   outline: none;
+}
+
+.btn-fill-expand {
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.btn-fill-expand::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 150%;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  opacity: 0;
+  z-index: -1;
+  transform: translate(-50%, -50%) scale(0);
+  transition: transform 0.36s ease-out, opacity 0.1s;
+}
+
+.btn-fill-expand:hover::after,
+.btn-fill-expand:focus-visible::after,
+.btn-fill-expand[data-state="open"]::after {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
 }
 
 /* Item thumbnail hover roll video */

@@ -199,7 +199,7 @@ export function EditResourceList({
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="size-8 rounded-lg text-destructive hover:text-destructive hover:bg-destructive/10 transition-colors shrink-0"
+                        className="size-8 text-destructive hover:text-destructive hover:bg-destructive/10 shrink-0"
                         onClick={() => {
                           onDelete(f.name);
                           setConfirmingFile(null);
@@ -213,7 +213,7 @@ export function EditResourceList({
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="size-8 rounded-lg text-muted-foreground hover:text-foreground hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors shrink-0"
+                        className="size-8 text-muted-foreground hover:text-foreground hover:bg-zinc-100 dark:hover:bg-zinc-800/60 shrink-0"
                         onClick={() => setConfirmingFile(null)}
                         title={t('common.cancel')}
                         aria-label={t('common.cancel')}
@@ -226,7 +226,7 @@ export function EditResourceList({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="size-8 rounded-lg text-zinc-400 hover:text-destructive hover:bg-destructive/10 transition-colors shrink-0"
+                      className="size-8 text-zinc-400 hover:text-destructive hover:bg-destructive/10 shrink-0"
                       onClick={() => setConfirmingFile(f.name)}
                       title={t('edit.resource.delete')}
                       aria-label={t('edit.resource.delete')}
@@ -263,7 +263,7 @@ export function EditResourceList({
             type="button"
             variant="outline"
             onClick={() => inputRef.current?.click()}
-            className="h-9 rounded-lg text-xs font-semibold px-4 border-border/60 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 flex items-center gap-1.5 transition-colors"
+            className="h-9 text-xs font-semibold px-4 flex items-center gap-1.5"
           >
             <Upload className="size-3.5" />
             {t('edit.resource.selectAndUpload')}

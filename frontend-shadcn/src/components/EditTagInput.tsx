@@ -131,7 +131,7 @@ export function EditTagInput({ label, tags, onChange }: { label: string; tags: s
           type="button"
           variant="outline"
           onClick={addTag}
-          className="h-9 rounded-lg text-xs font-semibold px-3 border-border/60 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 flex items-center gap-1.5 transition-colors"
+          className="h-9 text-xs font-semibold px-3 flex items-center gap-1.5"
         >
           <Plus className="size-3.5" />
           {t('common.add')}

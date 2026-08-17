@@ -34,7 +34,7 @@ export function LanguageToggle() {
         <Button
           variant="outline"
           size="sm"
-          className="h-8 min-w-8 rounded-full border-border/60 bg-background/50 px-2.5 text-xs font-semibold text-muted-foreground shadow-none hover:bg-accent hover:text-foreground"
+          className="h-8 min-w-8 px-2.5 text-xs font-semibold text-muted-foreground"
           aria-label={t('layout.language.toggle')}
           title={t(currentLabelKey)}
         >

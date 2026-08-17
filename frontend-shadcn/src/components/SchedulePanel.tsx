@@ -557,7 +557,7 @@ export function SchedulePanel() {
   };
 
   const addButton = (
-    <Button size="sm" className="h-9 rounded-lg gap-1.5" onClick={openCreate}>
+    <Button size="sm" className="h-9 gap-1.5" onClick={openCreate}>
       <Plus className="size-3.5" />
       <span className="hidden sm:inline">{t('tool.schedule.add')}</span>
     </Button>
@@ -567,7 +567,7 @@ export function SchedulePanel() {
     <Button
       size="sm"
       variant="outline"
-      className="h-9 rounded-lg gap-1.5"
+      className="h-9 gap-1.5"
       disabled={loading || refreshing}
       onClick={() => void load({ silent: true })}
       title={t('common.refresh')}
@@ -766,7 +766,7 @@ export function SchedulePanel() {
                             onClick={() => void handleRunNow(row)}
                             title={t('tool.schedule.runNow')}
                             aria-label={t('tool.schedule.runNow')}
-                            className="size-8 rounded-lg text-muted-foreground hover:bg-primary/5 hover:text-primary transition-colors"
+                            className="size-8 text-muted-foreground hover:bg-primary/5 hover:text-primary transition-colors"
                           >
                             <Play className="size-4" />
                           </Button>
@@ -776,7 +776,7 @@ export function SchedulePanel() {
                             onClick={() => openEdit(row)}
                             title={t('tool.schedule.edit')}
                             aria-label={t('tool.schedule.edit')}
-                            className="size-8 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                            className="size-8 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
                           >
                             <Pencil className="size-4" />
                           </Button>
@@ -786,7 +786,7 @@ export function SchedulePanel() {
                             onClick={() => void handleDelete(row)}
                             title={t('tool.schedule.delete')}
                             aria-label={t('tool.schedule.delete')}
-                            className="size-8 rounded-lg text-muted-foreground hover:bg-destructive/5 hover:text-destructive transition-colors"
+                            className="size-8 text-muted-foreground hover:bg-destructive/5 hover:text-destructive transition-colors"
                           >
                             <Trash2 className="size-4" />
                           </Button>
@@ -924,12 +924,14 @@ export function SchedulePanel() {
                     <Label className={FIELD_LABEL}>{t('tool.schedule.kind')}</Label>
                     <div className="flex h-9 items-center gap-1 rounded-lg border border-border/60 bg-zinc-100/50 p-1 dark:bg-zinc-900/30">
                       <SegmentedOption
+                        className="h-7"
                         selected={form.kind === 'once'}
                         onClick={() => setForm((f) => ({ ...f, kind: 'once' }))}
                       >
                         {t('tool.schedule.kindOnce')}
                       </SegmentedOption>
                       <SegmentedOption
+                        className="h-7"
                         selected={form.kind === 'cron'}
                         onClick={() => setForm((f) => ({ ...f, kind: 'cron' }))}
                       >
@@ -1208,7 +1210,7 @@ export function SchedulePanel() {
                               type="button"
                               size="icon"
                               variant="ghost"
-                              className="size-9 rounded-lg text-muted-foreground hover:bg-destructive/5 hover:text-destructive"
+                              className="size-9 text-muted-foreground hover:bg-destructive/5 hover:text-destructive"
                               title={t('tool.schedule.delete')}
                               aria-label={t('tool.schedule.delete')}
                               onClick={() =>
@@ -1235,14 +1237,14 @@ export function SchedulePanel() {
               variant="outline"
               onClick={() => handleOpenChange(false)}
               disabled={saving}
-              className="h-9 rounded-lg text-xs font-semibold"
+              className="h-9 text-xs font-semibold"
             >
               {t('common.cancel')}
             </Button>
             <Button
               disabled={saving}
               onClick={() => void handleSave()}
-              className="h-9 rounded-lg text-xs font-semibold bg-primary text-primary-foreground shadow-none hover:bg-primary-hover hover:shadow-sm hover:-translate-y-px active:translate-y-0 active:shadow-none transition-[background,box-shadow,transform] duration-200 flex items-center gap-2"
+              className="h-9 text-xs font-semibold flex items-center gap-2"
             >
               {saving ? (
                 <>

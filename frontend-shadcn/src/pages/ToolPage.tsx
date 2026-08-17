@@ -46,7 +46,7 @@ function PowerConfirmButton({
           variant={variant}
           disabled={disabled}
           className={cn(
-            'h-10 rounded-lg text-xs font-semibold px-4 flex items-center gap-2 transition-all duration-200',
+            'h-10 text-xs font-semibold px-4 flex items-center gap-2',
             className,
           )}
         >

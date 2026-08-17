@@ -310,7 +310,7 @@ export default function ItemDetailPage() {
             variant="outline"
             size="icon"
             onClick={() => navigate(-1)}
-            className="h-8 w-8 shrink-0 rounded-lg border-border/60 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors"
+            className="h-8 w-8 shrink-0"
             title={t("common.back")}
           >
             <ChevronLeft className="size-4" />
@@ -350,7 +350,7 @@ export default function ItemDetailPage() {
             variant="outline"
             size="icon"
             onClick={handleFavi}
-            className="h-9 w-9 rounded-lg border-border/60 text-muted-foreground hover:text-destructive hover:bg-destructive/5 transition-all duration-200"
+            className="h-9 w-9 text-muted-foreground hover:text-destructive hover:bg-destructive/5"
             aria-label={
               faviState ? t("action.unfavorite") : t("action.favorite")
             }
@@ -364,7 +364,7 @@ export default function ItemDetailPage() {
             icon={<FolderOpen className="size-4" />}
             label={t("action.openFolder")}
             onClick={handleOpenFolder}
-            className="h-9 rounded-lg border-border/60 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 text-xs font-medium"
+            className="h-9 text-xs font-medium"
           />
           <PageActionButton
             variant="outline"
@@ -378,13 +378,13 @@ export default function ItemDetailPage() {
               setSyncOpen(true);
             }}
             disabled={!canSync}
-            className="h-9 rounded-lg border-border/60 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 text-xs font-medium"
+            className="h-9 text-xs font-medium"
           />
           <PageActionButton
             icon={<Pencil className="size-4" />}
             label={t("action.edit")}
             onClick={() => setEditOpen(true)}
-            className="h-9 rounded-lg text-xs font-medium bg-primary text-primary-foreground shadow-none hover:bg-primary-hover hover:shadow-sm hover:-translate-y-px active:translate-y-0 active:shadow-none transition-[background,box-shadow,transform] duration-200"
+            className="h-9 text-xs font-medium"
           />
         </PageActions>
       </div>

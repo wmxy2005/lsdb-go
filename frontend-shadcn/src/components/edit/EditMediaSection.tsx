@@ -86,7 +86,7 @@ function ThumbnailPreviewTile({
 
             size="icon"
 
-            className="size-7 rounded-lg pointer-events-auto shadow-sm"
+            className="size-7 pointer-events-auto border-0 bg-white text-zinc-900 hover:bg-white after:bg-black/20"
 
             onClick={onPreview}
 
@@ -124,7 +124,7 @@ function ThumbnailPreviewTile({
 
           size="icon"
 
-          className="size-7 rounded-lg pointer-events-auto shadow-sm"
+          className="size-7 pointer-events-auto border-0 bg-white text-zinc-900 hover:bg-white after:bg-black/20"
 
           onClick={onPreview}
 
@@ -192,7 +192,7 @@ function VideoAssetPreviewTile({
 
           size="icon"
 
-          className="size-7 rounded-lg pointer-events-auto shadow-sm"
+          className="size-7 pointer-events-auto border-0 bg-white text-zinc-900 hover:bg-white after:bg-black/20"
 
           onClick={onPreview}
 

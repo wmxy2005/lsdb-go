@@ -102,7 +102,7 @@ function EditGalleryImageItem({
                 type="button"
                 variant="secondary"
                 size="icon"
-                className="size-7 rounded-lg pointer-events-auto shadow-sm"
+                className="size-7 pointer-events-auto border-0 bg-white text-zinc-900 hover:bg-white after:bg-black/20"
                 onClick={open}
                 title={t('common.preview')}
               >
@@ -112,7 +112,7 @@ function EditGalleryImageItem({
                 type="button"
                 variant="destructive"
                 size="icon"
-                className="size-7 rounded-lg pointer-events-auto shadow-sm"
+                className="size-7 pointer-events-auto"
                 onClick={onRemove}
                 title={t('edit.gallery.removeFromGallery')}
               >
@@ -263,7 +263,7 @@ export function EditImageList({
           <Button
             type="button"
             variant="outline"
-            className="h-9 rounded-lg text-xs font-semibold px-3 border-border/60 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 flex items-center gap-1.5 transition-colors"
+            className="h-9 text-xs font-semibold px-3 flex items-center gap-1.5"
             onClick={handleAdd}
             disabled={!selected}
           >

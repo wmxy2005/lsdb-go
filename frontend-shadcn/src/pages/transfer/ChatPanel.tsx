@@ -409,7 +409,7 @@ export function ChatPanel({
                     size="sm"
                     onClick={handlePaste}
                     disabled={disabled}
-                    className="h-9 w-full min-w-0 gap-2 rounded-lg border-border/60 text-xs font-semibold transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800/60 sm:w-auto"
+                    className="h-9 w-full min-w-0 gap-2 text-xs font-semibold sm:w-auto"
                   >
                     <ClipboardPaste className="size-3.5" />
                     <span className="truncate">{t('transfer.send.readClipboard')}</span>
@@ -420,7 +420,7 @@ export function ChatPanel({
                 <Button
                   onClick={handleSendText}
                   disabled={disabled || !text.trim()}
-                  className="h-9 w-full min-w-0 gap-2 rounded-lg text-xs font-semibold shadow-sm shadow-primary/10 transition-all duration-200 sm:w-auto"
+                  className="h-9 w-full min-w-0 gap-2 text-xs font-semibold sm:w-auto"
                 >
                   {sending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
                   <span className="truncate">{t('transfer.send.send')}</span>
@@ -488,7 +488,7 @@ export function ChatPanel({
                         variant="ghost"
                         size="icon"
                         disabled={sending}
-                        className="size-8 shrink-0 rounded-lg text-zinc-400 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                        className="size-8 shrink-0 text-zinc-400 hover:bg-destructive/10 hover:text-destructive"
                         onClick={() => setFiles((current) => current.filter((currentItem) => currentItem.id !== item.id))}
                         title={t('transfer.send.clearFile')}
                         aria-label={t('transfer.send.clearFile')}
@@ -529,7 +529,7 @@ export function ChatPanel({
                   variant="outline"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={disabled}
-                  className="h-9 rounded-lg border-border/60 px-4 text-xs font-semibold transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800/60"
+                  className="h-9 px-4 text-xs font-semibold"
                 >
                   <Upload className="size-3.5" />
                   {t('transfer.send.pickFiles')}
@@ -537,7 +537,7 @@ export function ChatPanel({
                 <Button
                   onClick={handleSendFile}
                   disabled={disabled || files.length === 0}
-                  className="h-9 min-w-0 gap-2 rounded-lg text-xs font-semibold shadow-sm shadow-primary/10 transition-all duration-200"
+                  className="h-9 min-w-0 gap-2 text-xs font-semibold"
                 >
                   {sending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
                   <span className="truncate">
@@ -579,7 +579,7 @@ export function ChatPanel({
                         variant="ghost"
                         size="icon"
                         disabled={sending}
-                        className="size-8 rounded-lg text-zinc-400 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                        className="size-8 text-zinc-400 hover:bg-destructive/10 hover:text-destructive"
                         onClick={() => setClipboardImage(null)}
                         title={t('transfer.send.clearClipboardImage')}
                         aria-label={t('transfer.send.clearClipboardImage')}
@@ -615,7 +615,7 @@ export function ChatPanel({
                 <Button
                   onClick={handleSendClipboardImage}
                   disabled={disabled || !clipboardImage}
-                  className="h-9 min-w-0 gap-2 rounded-lg text-xs font-semibold shadow-sm shadow-primary/10 transition-all duration-200"
+                  className="h-9 min-w-0 gap-2 text-xs font-semibold"
                 >
                   {sending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
                   <span className="truncate">

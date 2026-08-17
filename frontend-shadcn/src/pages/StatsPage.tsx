@@ -490,7 +490,7 @@ export default function StatsPage() {
             <Button
               variant="outline"
               size="sm"
-              className="h-9 rounded-lg text-xs"
+              className="h-9 text-xs"
               aria-label={t('stats.refresh')}
               onClick={() => void refetch()}
             >
@@ -500,7 +500,7 @@ export default function StatsPage() {
             <Button
               variant="outline"
               size="sm"
-              className="h-9 rounded-lg text-xs text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/20"
+              className="h-9 text-xs text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/20"
               aria-label={t('stats.clear')}
               onClick={openClearDialog}
             >

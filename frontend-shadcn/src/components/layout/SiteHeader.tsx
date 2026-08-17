@@ -896,7 +896,7 @@ export function SiteHeader() {
 
                   variant="ghost"
 
-                  className="h-8 gap-2 px-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800/60 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
+                  className="h-8 gap-2 px-2 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
 
                 >
 

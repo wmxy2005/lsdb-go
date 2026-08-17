@@ -738,7 +738,7 @@ export function EditItemSheet({
                   disabled={saving || showLoading || deleting}
                   title={t("edit.reset")}
                   aria-label={t("edit.reset")}
-                  className="h-9 rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors flex items-center gap-2"
+                  className="h-9 text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors flex items-center gap-2"
                 >
                   <RotateCcw className="size-3.5" />
                   <span className="hidden sm:inline">{t("edit.reset")}</span>
@@ -749,7 +749,7 @@ export function EditItemSheet({
                   disabled={saving || showLoading || deleting}
                   title={t("edit.delete")}
                   aria-label={t("edit.delete")}
-                  className="h-9 rounded-lg text-xs font-semibold text-destructive hover:text-destructive hover:bg-destructive/10 transition-colors flex items-center gap-2"
+                  className="h-9 text-xs font-semibold text-destructive hover:text-destructive hover:bg-destructive/10 transition-colors flex items-center gap-2"
                 >
                   <Trash2 className="size-3.5" />
                   <span className="hidden sm:inline">{t("edit.delete")}</span>
@@ -763,14 +763,14 @@ export function EditItemSheet({
                 variant="outline"
                 onClick={() => handleOpenChange(false)}
                 disabled={saving}
-                className="h-9 rounded-lg text-xs font-semibold"
+                className="h-9 text-xs font-semibold"
               >
                 {t("common.cancel")}
               </Button>
               <Button
                 onClick={handleSave}
                 disabled={saving || showLoading}
-                className="h-9 rounded-lg text-xs font-semibold bg-primary text-primary-foreground shadow-none hover:bg-primary-hover hover:shadow-sm hover:-translate-y-px active:translate-y-0 active:shadow-none transition-[background,box-shadow,transform] duration-200 flex items-center gap-2"
+                className="h-9 text-xs font-semibold flex items-center gap-2"
               >
                 {saving ? (
                   <>
@@ -806,7 +806,7 @@ export function EditItemSheet({
               variant="outline"
               onClick={() => setConfirmDeleteOpen(false)}
               disabled={deleting}
-              className="h-9 rounded-lg text-xs font-semibold"
+              className="h-9 text-xs font-semibold"
             >
               {t("common.cancel")}
             </Button>
@@ -814,7 +814,7 @@ export function EditItemSheet({
               variant="destructive"
               onClick={handleDelete}
               disabled={deleting}
-              className="h-9 rounded-lg text-xs font-semibold flex items-center gap-2"
+              className="h-9 text-xs font-semibold flex items-center gap-2"
             >
               {deleting ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
               {t("edit.deleteConfirm.confirm")}

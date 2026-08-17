@@ -1,7 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { buildPaginationItems } from '@/lib/pagination';
-import { cn } from '@/lib/utils';
 import {
   ChevronLeft,
   ChevronRight,
@@ -23,10 +22,10 @@ interface ItemsPaginationProps {
 const DEFAULT_PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
 const navButtonClass =
-  'h-9 cursor-pointer rounded-lg border-border/60 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 shadow-none text-xs font-medium';
+  'h-9 cursor-pointer text-xs font-medium';
 
 const pageButtonClass =
-  'h-9 min-w-9 cursor-pointer rounded-lg shadow-none text-xs font-medium px-2.5';
+  'h-9 min-w-9 cursor-pointer text-xs font-medium px-2.5';
 
 export function ItemsPagination({
   page,
@@ -135,11 +134,7 @@ export function ItemsPagination({
                 key={item.value}
                 variant={item.value === page ? 'default' : 'outline'}
                 size="sm"
-                className={cn(
-                  pageButtonClass,
-                  item.value !== page &&
-                    'border-border/60 hover:bg-zinc-100 dark:hover:bg-zinc-800/60',
-                )}
+                className={pageButtonClass}
                 aria-label={t('items.pagination.gotoPage', { page: item.value })}
                 aria-current={item.value === page ? 'page' : undefined}
                 onClick={() => onPageChange(item.value)}
