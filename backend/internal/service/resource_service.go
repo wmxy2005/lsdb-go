@@ -75,7 +75,7 @@ func (s *ResourceService) resolve(parts ...string) (string, error) {
 		if p == "" {
 			continue
 		}
-		if strings.Contains(p, "..") || strings.HasPrefix(p, "/") {
+		if hasParentSegment(p) || strings.HasPrefix(p, "/") {
 			return "", errors.New("unsafe path")
 		}
 		joined = append(joined, p)
@@ -93,6 +93,18 @@ func (s *ResourceService) resolve(parts ...string) (string, error) {
 		return "", errors.New("unsafe path")
 	}
 	return pathAbs, nil
+}
+
+// hasParentSegment reports whether any "/"-separated segment of p is exactly
+// "..". A plain substring check would also reject legitimate names that merely
+// contain consecutive dots, e.g. "when-the-cats-away...-327703.jpg".
+func hasParentSegment(p string) bool {
+	for _, seg := range strings.Split(p, "/") {
+		if seg == ".." {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *ResourceService) ResolveForRequest(base, category, subcategory, name, filename string, force bool) (string, error) {
@@ -147,19 +159,29 @@ func (s *ResourceService) imageSizeForPath(path string) (int, int) {
 	}
 	defer f.Close()
 
-	cfg, _, err := s.decodeConfig(f)
-	if err != nil {
-		return 0, 0
+	width, height := 0, 0
+	if cfg, _, err := s.decodeConfig(f); err == nil {
+		width, height = cfg.Width, cfg.Height
+	} else {
+		// Not a format the registered decoders know. Scraped files are sometimes
+		// AVIF/HEIC saved under a .jpg name, so try the ISO BMFF container.
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return 0, 0
+		}
+		width, height, err = isoBMFFImageSize(f)
+		if err != nil {
+			return 0, 0
+		}
 	}
 
 	s.sizeCache.Store(path, imageSizeEntry{
-		width:     cfg.Width,
-		height:    cfg.Height,
+		width:     width,
+		height:    height,
 		modTime:   st.ModTime(),
 		size:      st.Size(),
 		checkedAt: now,
 	})
-	return cfg.Width, cfg.Height
+	return width, height
 }
 
 func (s *ResourceService) URL(base, category, subcategory, name, filename string, force bool) string {

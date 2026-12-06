@@ -37,6 +37,50 @@ func testPNG(t *testing.T, width, height int) []byte {
 	return buf.Bytes()
 }
 
+func TestResolveAllowsConsecutiveDotsInNames(t *testing.T) {
+	tmp := t.TempDir()
+	dir := filepath.Join(tmp, "badoinkvr", "badoinkvr", "when_the_cats_away_-327703")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	name := "when-the-cats-away...-327703.jpg"
+	if err := os.WriteFile(filepath.Join(dir, name), tinyWebP(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := NewResourceService(tmp).Resolve("badoinkvr", "badoinkvr", "", "when_the_cats_away_-327703", name)
+	if err != nil {
+		t.Fatalf("Resolve(%q) error = %v, want nil", name, err)
+	}
+	if want := filepath.Join(dir, name); got != want {
+		t.Fatalf("Resolve(%q) = %q, want %q", name, got, want)
+	}
+	if !FileExists(got) {
+		t.Fatalf("resolved path %q does not exist", got)
+	}
+}
+
+func TestResolveRejectsTraversal(t *testing.T) {
+	svc := NewResourceService(t.TempDir())
+	cases := []struct {
+		label    string
+		filename string
+	}{
+		{"parent segment", "../secret.jpg"},
+		{"nested parent segment", "a/../../secret.jpg"},
+		{"backslash parent segment", `..\secret.jpg`},
+		{"bare parent", ".."},
+		{"absolute", "/etc/passwd"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.label, func(t *testing.T) {
+			if _, err := svc.Resolve("", "", "", "", tc.filename); err == nil {
+				t.Fatalf("Resolve(%q) error = nil, want unsafe path", tc.filename)
+			}
+		})
+	}
+}
+
 func TestImageSizeSupportsWebP(t *testing.T) {
 	tmp := t.TempDir()
 	if err := os.WriteFile(filepath.Join(tmp, "tiny.webp"), tinyWebP(t), 0o644); err != nil {
