@@ -5,6 +5,7 @@ import { CONFIG } from "@/constants";
 import { ConsoleDialog } from "@/components/ConsoleDialog";
 import { EditItemSheet } from "@/components/EditItemSheet";
 import { MasonryGallery } from "@/components/MasonryGallery";
+import { ItemVideoPlayer } from "@/components/ItemVideoPlayer";
 import { LocalFolderMatchBadge } from "@/components/LocalFolderMatchBadge";
 import { PageActionButton, PageActions } from "@/components/common/PageActions";
 import { ErrorState } from "@/components/common/ErrorState";
@@ -31,7 +32,6 @@ import {
   Clock,
   Tag,
   ChevronLeft,
-  Film,
   Image as ImageIcon,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -39,8 +39,6 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Gallery, Item as PsItem } from "react-photoswipe-gallery";
 import { toast } from "sonner";
-import Player from "xgplayer";
-import "xgplayer/dist/index.min.css";
 
 function formatUpdatedAt(value?: string) {
   const raw = String(value ?? "").trim();
@@ -122,108 +120,6 @@ export default function ItemDetailPage() {
     ro.observe(el);
     return () => ro.disconnect();
   }, [item?.content, descExpanded]);
-
-  const playerRef = useRef<HTMLDivElement>(null);
-  const playerInstanceRef = useRef<Player | null>(null);
-
-  useEffect(() => {
-    if (!item?.trailer || !playerRef.current) return;
-
-    const poster = resolveUrl(
-      item.base ?? "",
-      item.category ?? "",
-      item.subcategory ?? "",
-      item.name ?? "",
-      item.videoThumbnail ?? "",
-    );
-    const url = resolveUrl(
-      item.base ?? "",
-      item.category ?? "",
-      item.subcategory ?? "",
-      item.name ?? "",
-      item.trailer ?? "",
-    );
-
-    const mountEl = playerRef.current;
-    let placeholder: Comment | null = null;
-
-    const restoreMount = () => {
-      if (placeholder?.parentNode) {
-        placeholder.parentNode.insertBefore(mountEl, placeholder);
-        placeholder.remove();
-      }
-      placeholder = null;
-      document.body.classList.remove("item-detail-player-fs");
-    };
-
-    const parseFullscreenPayload = (payload: unknown) => {
-      if (typeof payload === "boolean") return payload;
-      const data = payload as {
-        isCssFullScreen?: boolean;
-        isFullScreen?: boolean;
-      };
-      return data.isCssFullScreen ?? data.isFullScreen ?? false;
-    };
-
-    const reparentToBody = () => {
-      const parent = mountEl.parentNode;
-      if (!parent || parent === document.body) {
-        document.body.classList.add("item-detail-player-fs");
-        return;
-      }
-      placeholder = document.createComment("player-placeholder");
-      parent.insertBefore(placeholder, mountEl);
-      document.body.appendChild(mountEl);
-      document.body.classList.add("item-detail-player-fs");
-    };
-
-    const onCssFullscreenChange = (payload: unknown) => {
-      if (parseFullscreenPayload(payload)) {
-        reparentToBody();
-      } else {
-        restoreMount();
-      }
-    };
-
-    const player = new Player({
-      el: mountEl,
-      fluid: true,
-      volume: 0.2,
-      poster,
-      url,
-      fullscreen: {
-        target: mountEl,
-      },
-      cssFullscreen: {
-        target: mountEl,
-      },
-    });
-    playerInstanceRef.current = player;
-    player.on("cssFullscreen_change", onCssFullscreenChange);
-
-    return () => {
-      player.off("cssFullscreen_change", onCssFullscreenChange);
-      restoreMount();
-      player.pause();
-      player.destroy();
-      playerInstanceRef.current = null;
-      mountEl.classList.remove(
-        "xgplayer-fullscreen-parent",
-        "xgplayer-is-cssfullscreen",
-      );
-      document.body.classList.remove(
-        "xgplayer-fullscreen-parent",
-        "xgplayer-is-cssfullscreen",
-      );
-    };
-  }, [
-    item?.trailer,
-    item?.base,
-    item?.category,
-    item?.subcategory,
-    item?.name,
-    item?.videoThumbnail,
-  ]);
 
   if (isLoading) {
     return (
@@ -520,21 +416,7 @@ export default function ItemDetailPage() {
 
       {/* Media & Content Area */}
       <div className="space-y-8">
-        {/* Video Trailer */}
-        {item.trailer && (
-          <div className="space-y-3 flex flex-col items-center">
-            <div className="flex items-center gap-2 text-xs font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider w-full max-w-3xl justify-center">
-              <Film className="size-4" />
-              <span>{t("itemDetail.section.trailer")}</span>
-            </div>
-            <div className="w-full max-w-3xl">
-              <div
-                ref={playerRef}
-                className="justify-center item-detail-player w-full max-w-3xl aspect-video overflow-hidden rounded-xl border border-border/40 bg-zinc-950 shadow-lg"
-              />
-            </div>
-          </div>
-        )}
+        <ItemVideoPlayer key={item.id} item={item} />
 
         {/* Image Gallery 1 (Lightbox Grid) */}
         {imgList1.length > 0 && (

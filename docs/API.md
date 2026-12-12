@@ -16,7 +16,7 @@
 四张表（`user`、`items`、`itemfavi`、`role`）均由 GORM `AutoMigrate` 在启动时自动创建。旧版 camelCase 列名或需补齐 `itemfavi` 唯一索引时，在 `backend/` 执行 `go run scripts/migrate_test_db.go`（默认读取 `.env` 中的 `LSDB_DB_PATH`）。以下字段含义结合 `model.go` 整理。
 
 后端启动迁移还会创建 `items_reference`，并将旧版复合主键升级为 `item_id` 单列主键；同一 `item_id` 的旧关联保留最小 `reference_id`。
-schema v13 将关联表统一为 snake_case：`items_match.itemId→item_id`、`isPrimary→is_primary`，`items_reference.itemId→item_id`、`referenceId→reference_id`。旧列与新列并存时迁移失败并回滚；重复迁移不改变数据。
+schema v14 将关联表统一为 snake_case：`items_match.itemId→item_id`，`items_reference.itemId→item_id`、`referenceId→reference_id`，并删除 `items_match.is_primary` 及旧名称 `isPrimary`。需要重命名的旧列与新列并存时迁移失败并回滚；重复迁移保留记录及其他字段。
 
 ### 1.1 user（迁移创建，结构明确）
 | 字段 | 类型 | 说明 |
@@ -76,7 +76,7 @@ schema v13 将关联表统一为 snake_case：`items_match.itemId→item_id`、`
 
 `reference_id` 建有索引 `idx_items_reference_reference_id`。旧表迁移在事务中完成，保留外键和该索引；迁移失败时回滚关联表变更。
 
-`items_match` 使用 `item_id`、`folder`、`files_inside`、`is_primary`，索引为 `idx_items_match_item_id`。同一项目可对应多个文件夹；匹配表不存在时继续按未匹配处理。
+`items_match` 使用 `item_id`、`folder`、`files_inside`，索引为 `idx_items_match_item_id`。同一项目可对应多个文件夹；匹配表不存在时继续按未匹配处理，并在首次保存非空文件夹关联时创建表。关联文件夹由编辑页手动维护，不保存主项目标记。
 
 **关系图（推断）：**
 
@@ -235,14 +235,37 @@ erDiagram
 ```
 
 #### GET /api/items/:id（需鉴权）
-- 说明：档案详情，相比列表额外返回 `imgList`、`imgList1`(宽图≥200)、`imgList2`(窄图)、`fileList`、`videoThumbnail`。
+- 说明：档案详情，相比列表额外返回 `imgList`、`imgList1`(宽图≥200)、`imgList2`(窄图)、`fileList`、`videoThumbnail`、`videoList`。
 - 同样返回布尔字段 `isMatched`，判断规则与列表一致。
 - 同样返回数值字段 `isPrimary` 和 `primaryId`，判断规则与列表一致；详情查询不受主项目筛选限制。创建、更新后的详情响应同样包含这两个字段。
 - 同样返回可为空的 `reference_id` 字段。
+- `matchFolders` 为当前 item 的全部关联目录字符串数组，包括目录不存在或磁盘离线的关联；无关联时返回 `[]`。它与视频列表使用同一组关联目录。
+- `videoList` 为 `[{"name":"folder/sub/demo.mp4","url":"/api/matched-video?..."}]`，无视频时返回 `[]`。扫描当前 item 的全部匹配 folder 与全部有效配置路径，包含子目录，按路径配置顺序、folder 和视频相对路径排序，同一实际路径去重；不同路径中的同名文件分别保留。不沿 `items_reference` 继承其他 item 的匹配记录。创建、更新后的详情响应同样返回该字段，列表接口不扫描视频。
 - 失败：不存在 → HTTP **404**，`success: false`。
+
+#### 匹配视频路径配置
+
+- `settings` 表使用键 `items_match_list`，`value` 保存 JSON 字符串数组。无需增加表字段或修改 schema 版本；缺省或空数组表示关闭匹配视频扫描。
+- 每条路径下查找 `items_match.folder` 对应目录，支持绝对路径、Windows 网络共享路径；相对路径按后端工作目录解析。配置只供服务端使用，不在公开的 `/api/config` 中返回。
+- 示例 SQL（在实际服务数据库中执行；本次不提供配置编辑接口或页面）：
+
+```sql
+INSERT INTO settings (key, value, updated_at)
+VALUES ('items_match_list', '["D:\\Videos","E:\\Videos","\\\\NAS\\Videos"]', CURRENT_TIMESTAMP)
+ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at;
+```
+
+- 修改后下次详情请求立即生效。无匹配表、无匹配记录、目录不存在或不可读时跳过；非法 JSON 配置记录日志并按空配置处理。扫描支持 MP4、WebM、MOV、MKV、AVI、M4V、WMV、FLV、MPG、MPEG、TS、MTS、M2TS、OGV、3GP，扩展名不区分大小写。浏览器能否播放仍取决于容器与编码，不提供转码。
+
+#### GET /api/matched-video（需鉴权）
+
+- 参数：`itemId`、`root`（配置数组从 0 开始的索引）、`folder`、`filename`（相对 folder 的视频路径）。客户端使用详情返回的 `url`，浏览器播放器需追加 `token`；同样支持 `Authorization: Bearer ...`。
+- 返回原始文件流，支持 HTTP Range 与 206 响应；不压缩文件流。路径及关联在每次请求时重新验证，禁止访问无关目录及通过符号链接越界。
+- 失败：缺失/无效鉴权 → **401**；非法参数或越界路径 → **400**；配置路径、关联或视频已失效 → **404**。
 
 #### POST /api/items（需鉴权）
 - 说明：创建档案，创建后返回详情。
+- 可提交 `matchFolders` 字符串数组创建多个文件夹关联，与 item 和 `reference_id` 在同一事务保存。关联目录允许暂时不存在。
 - 请求体（`ItemWrite`，字段均可选，标签支持字符串或数组）：
 ```json
 {
@@ -258,6 +281,9 @@ erDiagram
 #### PUT /api/items/:id（需鉴权）
 - 说明：部分更新，未提供字段不更新；无任何可更新字段时返回 HTTP **400**，`success: false`。
 - 请求体：同 `ItemWrite` 子集。
+- `matchFolders` 支持单独更新：省略则保留原关联，`[]` 清除全部关联，非空字符串数组替换关联集合；`null` 或非字符串数组返回 HTTP **400**。路径去除首尾空白、统一分隔符并去重，拒绝空路径、绝对路径及 `..` 段；不要求目录当前存在。
+- 文件夹关联与其他字段在同一事务保存。已有目录记录保留 `files_inside`，新增记录初始化为 0；删除关联只修改数据库，不操作磁盘目录。成功详情包含最新的 `matchFolders`、`isMatched` 和 `videoList`。
+- 编辑面板“关联文件夹”提供多行输入，支持添加、修改、移除和重置；空白输入行忽略，清空所有行解除全部关联，点击保存后生效。
 - `reference_id` 支持三态：省略则保留原关联，正整数则设置或替换关联，`null` 则解除关联。可单独提交此字段；数值必须为正整数、目标存在且不等于当前项目 ID，否则返回 HTTP **400**。允许链式直接关联，不递归解析；创建接口同样禁止自身关联。
 - 项目字段与关联在同一事务保存，任一写入失败都会回滚。成功响应为完整档案详情，包含更新后的 `reference_id`、`isPrimary` 和 `primaryId`。
 - 编辑面板通过全项目搜索及 ID 精确查询选择关联，结果排除当前项目，支持分页加载和清空，点击保存后生效；搜索与回填查询使用 `noTrack=1`。

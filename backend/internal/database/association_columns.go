@@ -18,7 +18,8 @@ func migrateAssociationSchema(db *gorm.DB) error {
 	})
 }
 
-// Native column renames preserve rows, foreign keys, and index expressions.
+// Native column renames and removal of obsolete match flags preserve rows,
+// retained field values, foreign keys, and unrelated index expressions.
 // No rows from the externally populated match table are deduplicated.
 func normalizeAssociationColumns(db *gorm.DB) error {
 	return db.Transaction(func(tx *gorm.DB) error {
@@ -26,7 +27,6 @@ func normalizeAssociationColumns(db *gorm.DB) error {
 		var pending []rename
 		for _, column := range []rename{
 			{"items_match", "itemId", "item_id"},
-			{"items_match", "isPrimary", "is_primary"},
 			{"items_reference", "itemId", "item_id"},
 			{"items_reference", "referenceId", "reference_id"},
 		} {
@@ -48,6 +48,17 @@ func normalizeAssociationColumns(db *gorm.DB) error {
 		for _, column := range pending {
 			if err := tx.Exec(fmt.Sprintf(`ALTER TABLE "%s" RENAME COLUMN "%s" TO "%s"`, column.table, column.old, column.new)).Error; err != nil {
 				return err
+			}
+		}
+		for _, column := range []string{"is_primary", "isPrimary"} {
+			exists, err := hasColumn(tx, "items_match", column)
+			if err != nil {
+				return err
+			}
+			if exists {
+				if err := tx.Exec(fmt.Sprintf(`ALTER TABLE items_match DROP COLUMN "%s"`, column)).Error; err != nil {
+					return err
+				}
 			}
 		}
 		for _, index := range []struct{ table, column, old, new string }{

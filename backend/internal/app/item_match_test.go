@@ -70,9 +70,9 @@ func TestItemsReturnLocalFolderMatchFlag(t *testing.T) {
 	}
 
 	for _, stmt := range []string{
-		`CREATE TABLE items_match (item_id INTEGER, folder TEXT, files_inside INTEGER, is_primary INTEGER)`,
+		`CREATE TABLE items_match (item_id INTEGER, folder TEXT, files_inside INTEGER)`,
 		`CREATE INDEX idx_items_match_item_id ON items_match(item_id)`,
-		`INSERT INTO items_match VALUES (1, 'folder-a', 3, 1), (1, 'folder-b', 0, 0), (999, 'other', 1, 1)`,
+		`INSERT INTO items_match VALUES (1, 'folder-a', 3), (1, 'folder-b', 0), (999, 'other', 1)`,
 	} {
 		if err := srv.DB.Exec(stmt).Error; err != nil {
 			t.Fatal(err)
@@ -174,9 +174,9 @@ func TestItemsMatchedFilterComposesWithFavoritesAndPagination(t *testing.T) {
 	assertList(t, "/api/items?noTrack=1&matched=true", true, nil, 0, 0, false)
 	assertList(t, "/api/items?noTrack=1&sort=idAsc", false, []int64{1, 2, 3, 4}, 4, 1, false)
 	for _, stmt := range []string{
-		`CREATE TABLE items_match (item_id INTEGER, folder TEXT, files_inside INTEGER, is_primary INTEGER)`,
+		`CREATE TABLE items_match (item_id INTEGER, folder TEXT, files_inside INTEGER)`,
 		`CREATE INDEX idx_items_match_item_id ON items_match(item_id)`,
-		`INSERT INTO items_match VALUES (1,'folder-a',3,1),(1,'folder-b',0,0),(3,'folder-c',0,0)`,
+		`INSERT INTO items_match VALUES (1,'folder-a',3),(1,'folder-b',0),(3,'folder-c',0)`,
 	} {
 		if err := srv.DB.Exec(stmt).Error; err != nil {
 			t.Fatal(err)

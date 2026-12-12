@@ -17,6 +17,11 @@ declare module 'xgplayer' {
   }
 
   export default class Player {
+    config: PlayerOptions;
+    src: string;
+    currentTime: number;
+    play(): Promise<void> | void;
+    switchURL(url: string): Promise<unknown> | null;
     constructor(options: PlayerOptions);
     on(event: string, handler: (...args: unknown[]) => void): void;
     off(event: string, handler: (...args: unknown[]) => void): void;

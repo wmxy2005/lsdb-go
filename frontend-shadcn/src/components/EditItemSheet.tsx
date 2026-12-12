@@ -13,6 +13,7 @@ import { EditMediaSection } from "@/components/edit/EditMediaSection";
 import { EditResourceList } from "@/components/edit/EditResourceList";
 import type { FileOption } from "@/components/edit/EditResourceList";
 import { EditSection } from "@/components/edit/EditSection";
+import { EditMatchFolders, matchFolderRows, normalizeMatchFolders, type MatchFolderRow } from "@/components/edit/EditMatchFolders";
 import { ReferenceItemPicker } from "@/components/edit/ReferenceItemPicker";
 import { EditTagInput } from "@/components/EditTagInput";
 import { Button } from "@/components/ui/button";
@@ -151,6 +152,7 @@ export function EditItemSheet({
   const [date, setDate] = useState("");
   const [content, setContent] = useState("");
   const [referenceId, setReferenceId] = useState<number | null>(null);
+  const [matchRows, setMatchRows] = useState<MatchFolderRow[]>([]);
   const [base, setBase] = useState("");
   const [category, setCategory] = useState("");
   const [subcategory, setSubcategory] = useState("");
@@ -172,7 +174,10 @@ export function EditItemSheet({
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    if (open && isNew) setReferenceId(null);
+    if (open && isNew) {
+      setReferenceId(null);
+      setMatchRows([]);
+    }
   }, [open, isNew, itemId]);
 
   useEffect(() => {
@@ -217,6 +222,7 @@ export function EditItemSheet({
     setDate(String(item?.date ?? "").slice(0, 10));
     setContent(item?.content ?? "");
     setReferenceId(item?.reference_id ?? null);
+    setMatchRows(matchFolderRows(item?.matchFolders ?? []));
     setBase(item?.base ?? "");
     setCategory(item?.category ?? "");
     setSubcategory(item?.subcategory ?? "");
@@ -300,6 +306,10 @@ export function EditItemSheet({
     };
     if (shouldSubmitName) payload.name = trimmedName;
     if (isNew || referenceId !== (item?.reference_id ?? null)) payload.reference_id = referenceId;
+    const matchFolders = normalizeMatchFolders(matchRows.map((row) => row.value));
+    if (isNew || JSON.stringify(matchFolders) !== JSON.stringify(normalizeMatchFolders(item?.matchFolders ?? []))) {
+      payload.matchFolders = matchFolders;
+    }
     return payload;
   };
 
@@ -621,6 +631,29 @@ export function EditItemSheet({
                   )}
                 </EditSection>
 
+                <EditSection title={t("edit.section.associations")}>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="edit-reference-id" className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                      {t("edit.reference.label")}
+                    </Label>
+                    <ReferenceItemPicker
+                      id="edit-reference-id"
+                      value={referenceId}
+                      currentItemId={activeItemId}
+                      onValueChange={setReferenceId}
+                      active={open}
+                      disabled={saving || deleting}
+                    />
+                    <p className="text-[11px] leading-relaxed text-muted-foreground">{t("edit.reference.hint")}</p>
+                  </div>
+                  <div className="space-y-3 border-t border-border/40 pt-4">
+                    <Label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                      {t("edit.matchFolders.title")}
+                    </Label>
+                    <EditMatchFolders rows={matchRows} onChange={setMatchRows} disabled={saving || deleting} />
+                  </div>
+                </EditSection>
+
                 <EditSection title={t("edit.section.basicInfo")}>
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="space-y-1.5">
@@ -651,20 +684,6 @@ export function EditItemSheet({
                         clearLabel={t("items.filter.dateClear")}
                       />
                     </div>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="edit-reference-id" className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-                      {t("edit.reference.label")}
-                    </Label>
-                    <ReferenceItemPicker
-                      id="edit-reference-id"
-                      value={referenceId}
-                      currentItemId={activeItemId}
-                      onValueChange={setReferenceId}
-                      active={open}
-                      disabled={saving || deleting}
-                    />
-                    <p className="text-[11px] leading-relaxed text-muted-foreground">{t("edit.reference.hint")}</p>
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">

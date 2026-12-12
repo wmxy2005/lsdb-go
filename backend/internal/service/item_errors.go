@@ -12,6 +12,7 @@ var (
 	ErrItemRenameSourceMissing = errors.New("item source folder does not exist")
 	ErrItemRenameTargetExists  = errors.New("item target folder already exists")
 	ErrInvalidReferenceID      = model.ErrInvalidReferenceID
+	ErrInvalidMatchFolders     = model.ErrInvalidMatchFolders
 	ErrReferenceItemNotFound   = repository.ErrReferenceItemNotFound
 	ErrReferenceSelfTarget     = repository.ErrReferenceSelfTarget
 )

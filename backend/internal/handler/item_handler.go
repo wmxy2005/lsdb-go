@@ -60,6 +60,10 @@ func (h *ItemHandler) trackVisit(c *gin.Context) bool {
 func (h *ItemHandler) Create(c *gin.Context) {
 	var req model.ItemWrite
 	if err := c.ShouldBindJSON(&req); err != nil {
+		if errors.Is(err, model.ErrInvalidMatchFolders) {
+			response.Fail(c, http.StatusBadRequest, 400, model.ErrInvalidMatchFolders.Error())
+			return
+		}
 		if errors.Is(err, model.ErrLegacyReferenceID) {
 			response.Fail(c, http.StatusBadRequest, 400, model.ErrLegacyReferenceID.Error())
 			return
@@ -82,6 +86,10 @@ func (h *ItemHandler) Create(c *gin.Context) {
 func (h *ItemHandler) Update(c *gin.Context) {
 	var req model.ItemWrite
 	if err := c.ShouldBindJSON(&req); err != nil {
+		if errors.Is(err, model.ErrInvalidMatchFolders) {
+			response.Fail(c, http.StatusBadRequest, 400, model.ErrInvalidMatchFolders.Error())
+			return
+		}
 		if errors.Is(err, model.ErrLegacyReferenceID) {
 			response.Fail(c, http.StatusBadRequest, 400, model.ErrLegacyReferenceID.Error())
 			return

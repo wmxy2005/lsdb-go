@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"log"
 
 	"lsdb-go/backend/internal/config"
 	"lsdb-go/backend/internal/repository"
@@ -19,8 +20,9 @@ import (
 var defaultResListsJSON []byte
 
 const (
-	settingKeyResBase = "res_base_list"
-	settingKeyResType = "res_type_list"
+	settingKeyResBase    = "res_base_list"
+	settingKeyResType    = "res_type_list"
+	settingKeyItemsMatch = "items_match_list"
 )
 
 // ClientConfig is the single DTO served at GET /api/config — it lists every
@@ -32,6 +34,25 @@ type ClientConfig struct {
 	// CmdSkipAuth mirrors LSDB_CMD_SKIP_AUTH so the frontend can hide the
 	// tool/speedtest/transfer menus when those endpoints require authentication.
 	CmdSkipAuth bool `json:"cmdSkipAuth"`
+}
+
+// ItemsMatchPaths is server-only configuration: absolute filesystem paths must
+// not be included in the public client config. Missing or malformed values
+// disable matched videos without preventing an item from being viewed.
+func (s *ConfigService) ItemsMatchPaths() ([]string, error) {
+	value, found, err := s.settings.Get(settingKeyItemsMatch)
+	if err != nil {
+		return nil, err
+	}
+	paths := []string{}
+	if !found {
+		return paths, nil
+	}
+	if err := json.Unmarshal([]byte(value), &paths); err != nil {
+		log.Printf("config: invalid %s: %v", settingKeyItemsMatch, err)
+		return []string{}, nil
+	}
+	return paths, nil
 }
 
 type ConfigService struct {

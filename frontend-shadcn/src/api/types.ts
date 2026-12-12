@@ -27,6 +27,8 @@ export interface ItemInfo {
   thumbnailH?: number;
   roll?: string;
   trailer?: string;
+  videoList?: VideoFile[];
+  matchFolders?: string[];
   tagList?: TagInfo[];
   content?: string;
   imgList?: ImageInfo[];
@@ -43,6 +45,11 @@ export interface ItemInfo {
   avatarSrc?: string;
   videoThumbnail?: string;
   type?: number;
+}
+
+export interface VideoFile {
+  name: string;
+  url: string;
 }
 
 export interface TagInfo {

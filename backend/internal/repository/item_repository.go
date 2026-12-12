@@ -80,6 +80,19 @@ func (r *ItemRepository) matchExpression() string {
 	return "0"
 }
 
+// MatchFolders returns all folders associated with this item, including secondary
+// matches. The externally populated table is optional on new databases.
+func (r *ItemRepository) MatchFolders(itemID int64) ([]string, error) {
+	folders := []string{}
+	if !r.db.Migrator().HasTable("items_match") {
+		return folders, nil
+	}
+	err := r.db.Table("items_match").Where("item_id = ?", itemID).
+		Where("EXISTS (SELECT 1 FROM items WHERE items.id = items_match.item_id)").
+		Distinct("folder").Order("folder").Pluck("folder", &folders).Error
+	return folders, err
+}
+
 func (r *ItemRepository) primaryExpressions() (string, string) {
 	if r.db.Migrator().HasTable("items_reference") {
 		return "NOT EXISTS (SELECT 1 FROM items_reference AS ref WHERE ref.item_id = a.id)",
@@ -93,6 +106,10 @@ func itemSelect(matchExpression, primaryExpression, primaryIDExpression string) 
 }
 
 func (r *ItemRepository) Create(req model.ItemWrite) (int64, error) {
+	matchFolders, err := req.MatchFolders.Normalize()
+	if err != nil {
+		return 0, err
+	}
 	now := time.Now().Format("2006-01-02 15:04:05")
 	fields := map[string]any{
 		"base":        derefStr(req.Base),
@@ -115,7 +132,7 @@ func (r *ItemRepository) Create(req model.ItemWrite) (int64, error) {
 		"type":        req.Type,
 	}
 	var id int64
-	err := r.db.Transaction(func(tx *gorm.DB) error {
+	err = r.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Table("items").Create(fields).Error; err != nil {
 			return err
 		}
@@ -125,7 +142,10 @@ func (r *ItemRepository) Create(req model.ItemWrite) (int64, error) {
 		if err := validateReference(tx, req.ReferenceID, id); err != nil {
 			return err
 		}
-		return writeReference(tx, id, req.ReferenceID)
+		if err := writeReference(tx, id, req.ReferenceID); err != nil {
+			return err
+		}
+		return writeMatchFolders(tx, id, matchFolders)
 	})
 	if err != nil {
 		return 0, err
@@ -137,6 +157,10 @@ func (r *ItemRepository) Update(id string, req model.ItemWrite) error {
 	itemID, err := strconv.ParseInt(id, 10, 64)
 	if err != nil {
 		return gorm.ErrRecordNotFound
+	}
+	matchFolders, err := req.MatchFolders.Normalize()
+	if err != nil {
+		return err
 	}
 	tag := req.TagValue()
 	tag2 := req.Tag2Value()
@@ -166,7 +190,7 @@ func (r *ItemRepository) Update(id string, req model.ItemWrite) error {
 	addField("content", derefStr(req.Content), req.Content != nil)
 	addField("images", strOrEmpty(images), images != nil)
 	addField("type", req.Type, req.Type != nil)
-	if len(fields) == 1 && !req.ReferenceID.Present {
+	if len(fields) == 1 && !req.ReferenceID.Present && !matchFolders.Present {
 		return gorm.ErrRecordNotFound
 	}
 	return r.db.Transaction(func(tx *gorm.DB) error {
@@ -180,8 +204,72 @@ func (r *ItemRepository) Update(id string, req model.ItemWrite) error {
 		if result.RowsAffected == 0 {
 			return gorm.ErrRecordNotFound
 		}
-		return writeReference(tx, id, req.ReferenceID)
+		if err := writeReference(tx, id, req.ReferenceID); err != nil {
+			return err
+		}
+		return writeMatchFolders(tx, itemID, matchFolders)
 	})
+}
+
+// writeMatchFolders updates only the requested item's association set. Existing
+// records (including imported duplicates) keep their original metadata.
+func writeMatchFolders(db *gorm.DB, itemID int64, folders model.MatchFoldersField) error {
+	if !folders.Present {
+		return nil
+	}
+	if !db.Migrator().HasTable("items_match") {
+		if len(folders.Values) == 0 {
+			return nil
+		}
+		if err := db.Exec(`CREATE TABLE items_match (
+			item_id INTEGER NOT NULL, folder TEXT NOT NULL, files_inside INTEGER DEFAULT 0
+		)`).Error; err != nil {
+			return err
+		}
+		if err := db.Exec(`CREATE INDEX idx_items_match_item_id ON items_match(item_id)`).Error; err != nil {
+			return err
+		}
+	}
+	// Canonicalize retained imported names in place so separator/whitespace
+	// normalization does not discard their files_inside values.
+	selected := map[string]bool{}
+	for _, folder := range folders.Values {
+		selected[folder] = true
+	}
+	if len(selected) > 0 {
+		var existing []string
+		if err := db.Table("items_match").Where("item_id = ?", itemID).Distinct("folder").Pluck("folder", &existing).Error; err != nil {
+			return err
+		}
+		for _, folder := range existing {
+			normalized, err := (model.MatchFoldersField{Present: true, Values: []string{folder}}).Normalize()
+			if err == nil && normalized.Values[0] != folder && selected[normalized.Values[0]] {
+				if err := db.Exec("UPDATE items_match SET folder=? WHERE item_id=? AND folder=?", normalized.Values[0], itemID, folder).Error; err != nil {
+					return err
+				}
+			}
+		}
+	}
+	deleteQuery := db.Table("items_match").Where("item_id = ?", itemID)
+	if len(folders.Values) > 0 {
+		deleteQuery = deleteQuery.Where("folder NOT IN ? OR folder IS NULL", folders.Values)
+	}
+	if err := deleteQuery.Delete(nil).Error; err != nil {
+		return err
+	}
+	// Some imported tables contain only the two association columns.
+	columns, values := "item_id,folder", "?,?"
+	if db.Migrator().HasColumn("items_match", "files_inside") {
+		columns, values = "item_id,folder,files_inside", "?,?,0"
+	}
+	for _, folder := range folders.Values {
+		if err := db.Exec("INSERT INTO items_match("+columns+") SELECT "+values+
+			" WHERE NOT EXISTS (SELECT 1 FROM items_match WHERE item_id=? AND folder=?)",
+			itemID, folder, itemID, folder).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *ItemRepository) ValidateReference(reference model.ReferenceField, itemID int64) error {
@@ -223,6 +311,11 @@ func writeReference(db *gorm.DB, itemID any, reference model.ReferenceField) err
 // and any favorite rows referencing it.
 func (r *ItemRepository) Delete(id string) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
+		if tx.Migrator().HasTable("items_match") {
+			if err := tx.Exec("DELETE FROM items_match WHERE item_id = ?", id).Error; err != nil {
+				return err
+			}
+		}
 		if tx.Migrator().HasTable("items_reference") {
 			if err := tx.Exec("DELETE FROM items_reference WHERE item_id = ? OR reference_id = ?", id, id).Error; err != nil {
 				return err

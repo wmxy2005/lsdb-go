@@ -14,6 +14,7 @@ const BACKEND_ERROR_KEYS: Record<string, string> = {
   'reference item not found': 'edit.reference.notFound',
   'cannot reference the current item': 'edit.reference.selfTarget',
   'reference_id must be a positive integer or null': 'edit.reference.invalid',
+  'matchfolders must be an array of safe relative folder paths': 'edit.matchFolders.invalid',
   'api unreachable': 'toast.apiUnreachable',
 };
 

@@ -251,7 +251,9 @@ class ExportTests(unittest.TestCase):
         with connect(self.source) as db:
             normalize_association_columns(db)
             self.assertEqual(db.execute('SELECT item_id,reference_id FROM items_reference ORDER BY item_id').fetchall(),[(1,2),(3,2)])
-            self.assertEqual(db.execute('SELECT item_id,folder,is_primary FROM items_match ORDER BY rowid').fetchall(),[(1,'one',1),(1,'two',0),(999,'orphan',1)])
+            self.assertEqual(db.execute('SELECT item_id,folder FROM items_match ORDER BY rowid').fetchall(),[(1,'one'),(1,'two'),(999,'orphan')])
+            self.assertNotIn('is_primary',[r[1] for r in db.execute('PRAGMA table_info(items_match)')])
+            self.assertNotIn('isPrimary',[r[1] for r in db.execute('PRAGMA table_info(items_match)')])
             self.assertEqual(normalize_association_columns(db),[])
 
     def test_association_column_conflict_does_not_rename_other_columns(self):

@@ -66,10 +66,11 @@ func New() (*Server, error) {
 	monitorSvc := service.NewMonitorService(cfg.MonitorIdleTimeout)
 	resourceSvc := service.NewResourceService(cfg.FileRoot)
 	roleSvc := service.NewRoleService(roleRepo, resourceSvc)
-	itemSvc := service.NewItemService(itemRepo, roleSvc, resourceSvc)
+	configSvc := service.NewConfigService(settingRepo, cfg)
+	matchedVideoSvc := service.NewMatchedVideoService(itemRepo, configSvc)
+	itemSvc := service.NewItemService(itemRepo, roleSvc, resourceSvc, matchedVideoSvc)
 	favoriteSvc := service.NewFavoriteService(favoriteRepo)
 	transferSvc := service.NewTransferService(cfg.TransferTmpDir)
-	configSvc := service.NewConfigService(settingRepo, cfg)
 	statsSvc := service.NewStatsService(visitStatRepo)
 
 	authHandler := handler.NewAuthHandler(authSvc)
@@ -79,6 +80,7 @@ func New() (*Server, error) {
 	itemHandler := handler.NewItemHandler(itemSvc, favoriteSvc, statsSvc)
 	roleHandler := handler.NewRoleHandler(roleSvc)
 	resourceHandler := handler.NewResourceHandler(resourceSvc)
+	matchedVideoHandler := handler.NewMatchedVideoHandler(matchedVideoSvc)
 	speedTestHandler := handler.NewSpeedTestHandler()
 	transferHandler := handler.NewTransferHandler(transferSvc)
 	configHandler := handler.NewConfigHandler(configSvc)
@@ -95,6 +97,7 @@ func New() (*Server, error) {
 	// payloads, and the SSE stream (which must not be buffered).
 	r.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{
 		"/api/resource",
+		"/api/matched-video",
 		"/api/speedtest",
 		"/api/pc/stream",
 		"/api/cmd/",
@@ -103,6 +106,7 @@ func New() (*Server, error) {
 	r.POST("/api/auth/register", authHandler.Register)
 	r.POST("/api/auth/login", authHandler.Login)
 	r.GET("/api/resource", resourceHandler.Get)
+	r.GET("/api/matched-video", middleware.AuthHeaderOrQueryRequired(authSvc), matchedVideoHandler.Get)
 	// Resource base/type lists are server-owned config, not sensitive; public so
 	// the frontend can prime its cache without a token (like /api/resource).
 	r.GET("/api/config", configHandler.Get)

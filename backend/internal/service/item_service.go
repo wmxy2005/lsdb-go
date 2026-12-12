@@ -18,11 +18,12 @@ type ItemService struct {
 	items       *repository.ItemRepository
 	roles       *RoleService
 	resources   *ResourceService
+	videos      *MatchedVideoService
 	avatarCache sync.Map // key: base\x00category\x00subcategory -> resolved avatar URL ("" = none)
 }
 
-func NewItemService(items *repository.ItemRepository, roles *RoleService, resources *ResourceService) *ItemService {
-	return &ItemService{items: items, roles: roles, resources: resources}
+func NewItemService(items *repository.ItemRepository, roles *RoleService, resources *ResourceService, videos *MatchedVideoService) *ItemService {
+	return &ItemService{items: items, roles: roles, resources: resources, videos: videos}
 }
 
 func (s *ItemService) List(q model.ItemQuery) (map[string]any, error) {
@@ -82,7 +83,19 @@ func (s *ItemService) Get(id string, userID int64) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.ItemMap(item, true), nil
+	folders, err := s.items.MatchFolders(item.ID)
+	if err != nil {
+		return nil, err
+	}
+	videos, err := s.videos.listForFolders(item.ID, folders)
+	if err != nil {
+		return nil, err
+	}
+	data := s.ItemMap(item, true)
+	data["videoList"] = videos
+	data["matchFolders"] = folders
+	data["isMatched"] = len(folders) > 0
+	return data, nil
 }
 
 func (s *ItemService) Create(req model.ItemWrite, userID int64) (map[string]any, error) {
@@ -95,6 +108,10 @@ func (s *ItemService) Create(req model.ItemWrite, userID int64) (map[string]any,
 
 func (s *ItemService) Update(id string, req model.ItemWrite, userID int64) (map[string]any, error) {
 	current, err := s.items.Get(id, userID)
+	if err != nil {
+		return nil, err
+	}
+	req.MatchFolders, err = req.MatchFolders.Normalize()
 	if err != nil {
 		return nil, err
 	}
@@ -458,7 +475,7 @@ func mediaFileType(name string) string {
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg":
 		return "image"
-	case ".mp4", ".webm", ".mov", ".mkv", ".avi", ".m4v":
+	case ".mp4", ".webm", ".mov", ".mkv", ".avi", ".m4v", ".wmv", ".flv", ".mpg", ".mpeg", ".ts", ".mts", ".m2ts", ".ogv", ".3gp":
 		return "video"
 	default:
 		return ""

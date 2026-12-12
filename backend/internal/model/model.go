@@ -126,26 +126,27 @@ type VisitLog struct {
 func (VisitLog) TableName() string { return "visit_logs" }
 
 type ItemWrite struct {
-	ReferenceID ReferenceField `json:"reference_id"`
-	Base        *string        `json:"base"`
-	Category    *string        `json:"category"`
-	Subcategory *string        `json:"subcategory"`
-	Name        *string        `json:"name"`
-	Title       *string        `json:"title"`
-	Date        *string        `json:"date"`
-	Thumbnail   *string        `json:"thumbnail"`
-	Roll        *string        `json:"roll"`
-	Trailer     *string        `json:"trailer"`
-	Tag         *ListField     `json:"tag"`
-	Tag2        *ListField     `json:"tag2"`
-	Tag3        *ListField     `json:"tag3"`
-	Tags        *ListField     `json:"tags"`
-	Tags2       *ListField     `json:"tags2"`
-	Tags3       *ListField     `json:"tags3"`
-	Extra       *string        `json:"extra"`
-	Content     *string        `json:"content"`
-	Images      *ListField     `json:"images"`
-	Type        *int64         `json:"type"`
+	MatchFolders MatchFoldersField `json:"matchFolders"`
+	ReferenceID  ReferenceField    `json:"reference_id"`
+	Base         *string           `json:"base"`
+	Category     *string           `json:"category"`
+	Subcategory  *string           `json:"subcategory"`
+	Name         *string           `json:"name"`
+	Title        *string           `json:"title"`
+	Date         *string           `json:"date"`
+	Thumbnail    *string           `json:"thumbnail"`
+	Roll         *string           `json:"roll"`
+	Trailer      *string           `json:"trailer"`
+	Tag          *ListField        `json:"tag"`
+	Tag2         *ListField        `json:"tag2"`
+	Tag3         *ListField        `json:"tag3"`
+	Tags         *ListField        `json:"tags"`
+	Tags2        *ListField        `json:"tags2"`
+	Tags3        *ListField        `json:"tags3"`
+	Extra        *string           `json:"extra"`
+	Content      *string           `json:"content"`
+	Images       *ListField        `json:"images"`
+	Type         *int64            `json:"type"`
 }
 
 var ErrInvalidReferenceID = errors.New("reference_id must be a positive integer or null")

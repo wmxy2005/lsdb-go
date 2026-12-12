@@ -269,6 +269,11 @@
     }
   },
   "itemDetail": {
+    "video": {
+      "trailer": "Trailer",
+      "list": "Video list",
+      "playbackFailed": "Video playback failed. Check that the file is accessible and its format is supported by your browser."
+    },
     "notFoundTitle": "Archive not found",
     "notFoundDescription": "This archive does not exist or has been deleted.",
     "section": {
@@ -513,6 +518,16 @@
     }
   },
   "edit": {
+    "matchFolders": {
+      "title": "Matched folders",
+      "hint": "Enter folder names or paths relative to the configured video roots. Multiple folders are supported, including missing folders or offline drives. Changes take effect when saved.",
+      "placeholder": "For example: folder or folder/subfolder",
+      "folder": "Matched folder {{index}}",
+      "remove": "Remove matched folder {{index}}",
+      "add": "Add matched folder",
+      "empty": "No matched folders",
+      "invalid": "Enter valid relative folder paths. Absolute paths and .. segments are not allowed."
+    },
     "reference": {
       "label": "Reference item (reference_id)",
       "placeholder": "Search and select a reference item",
@@ -533,6 +548,7 @@
     },
     "section": {
       "storagePath": "Storage path",
+      "associations": "Associations",
       "basicInfo": "Basic info",
       "tags": "Tag configuration",
       "media": "Core media",
