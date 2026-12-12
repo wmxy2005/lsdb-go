@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"path/filepath"
+	"strings"
 
 	"lsdb-go/backend/internal/config"
 	"lsdb-go/backend/internal/repository"
@@ -34,6 +36,38 @@ type ClientConfig struct {
 	// CmdSkipAuth mirrors LSDB_CMD_SKIP_AUTH so the frontend can hide the
 	// tool/speedtest/transfer menus when those endpoints require authentication.
 	CmdSkipAuth bool `json:"cmdSkipAuth"`
+}
+
+func (s *ConfigService) SaveItemsMatchPaths(paths []string) ([]string, error) {
+	if paths == nil {
+		return nil, ErrInvalidMatchRequest
+	}
+	normalized := []string{}
+	seen := map[string]bool{}
+	for _, root := range paths {
+		root = strings.TrimSpace(root)
+		if root == "" || strings.ContainsRune(root, '\x00') {
+			return nil, ErrInvalidMatchRequest
+		}
+		root = filepath.Clean(root)
+		absolute, err := filepath.Abs(root)
+		if err != nil {
+			return nil, ErrInvalidMatchRequest
+		}
+		key := strings.ToLower(absolute)
+		if !seen[key] {
+			normalized = append(normalized, root)
+			seen[key] = true
+		}
+	}
+	value, err := json.Marshal(normalized)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.settings.Set(settingKeyItemsMatch, string(value)); err != nil {
+		return nil, err
+	}
+	return normalized, nil
 }
 
 // ItemsMatchPaths is server-only configuration: absolute filesystem paths must

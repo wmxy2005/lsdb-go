@@ -34,7 +34,7 @@ import { usePageBreadcrumbLabel } from "@/hooks/use-page-title-context"
 
 import { Logo } from "@/components/Logo"
 
-import { BarChart3, CalendarClock, ChevronDown, Gauge, KeyRound, LogOut, MonitorCog, Search, X } from "lucide-react"
+import { BarChart3, CalendarClock, ChevronDown, FolderCog, Gauge, KeyRound, LogOut, MonitorCog, Search, X } from "lucide-react"
 
 import { useEffect, useMemo, useRef, useState } from "react"
 
@@ -952,6 +952,22 @@ export function SiteHeader() {
                   <BarChart3 className="mr-2.5 size-4" />
 
                   <span className="font-medium">{t("nav.stats")}</span>
+
+                </DropdownMenuItem>
+
+                <DropdownMenuItem
+
+                  onClick={() => navigate("/settings/items-match")}
+
+                  onSelect={closeNavDropdown}
+
+                  className="rounded-lg py-2 cursor-pointer"
+
+                >
+
+                  <FolderCog className="mr-2.5 size-4" />
+
+                  <span className="font-medium">{t("nav.matchSettings")}</span>
 
                 </DropdownMenuItem>
 

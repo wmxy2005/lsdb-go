@@ -1,6 +1,7 @@
 import { getToken } from "@/api/client";
 import type { ItemInfo, VideoFile } from "@/api/types";
 import { Button } from "@/components/ui/button";
+import { PlaylistNavigation } from "@/components/PlaylistNavigation";
 import { CONFIG } from "@/constants";
 import { resolveUrl } from "@/lib/resource-url";
 import { cn } from "@/lib/utils";
@@ -37,6 +38,14 @@ export function ItemVideoPlayer({ item }: { item: ItemInfo }) {
   const firstUrl = videos[0]?.url ?? "";
   const [selectedUrl, setSelectedUrl] = useState(firstUrl);
   const currentUrl = videos.some((video) => video.url === selectedUrl) ? selectedUrl : firstUrl;
+  const navigationStateRef = useRef({ videos, currentUrl });
+  navigationStateRef.current = { videos, currentUrl };
+  const navigationRef = useRef<PlaylistNavigation | null>(null);
+  const navigationActionRef = useRef<(direction: number) => void>(() => {});
+  const navigationLabelsRef = useRef({ previous: "", next: "" });
+  navigationLabelsRef.current = {
+    previous: t("itemDetail.video.previous"), next: t("itemDetail.video.next"),
+  };
   const mountRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<Player | null>(null);
   const switchRef = useRef(0);
@@ -53,10 +62,21 @@ export function ItemVideoPlayer({ item }: { item: ItemInfo }) {
     toast.error(errorMessageRef.current);
   };
 
+  const syncNavigation = () => {
+    const state = navigationStateRef.current;
+    navigationRef.current?.update({
+      count: state.videos.length,
+      index: state.videos.findIndex((video) => video.url === state.currentUrl),
+      previousLabel: navigationLabelsRef.current.previous,
+      nextLabel: navigationLabelsRef.current.next,
+    });
+  };
+
   useEffect(() => {
     const mountEl = mountRef.current;
     if (!firstUrl || !mountEl) return;
     setSelectedUrl(firstUrl);
+    navigationStateRef.current.currentUrl = firstUrl;
     switchRef.current++;
     let placeholder: Comment | null = null;
 
@@ -97,6 +117,11 @@ export function ItemVideoPlayer({ item }: { item: ItemInfo }) {
       cssFullscreen: { target: mountEl },
     });
     playerRef.current = player;
+    navigationRef.current = player.registerPlugin(PlaylistNavigation, {
+      onPrevious: () => navigationActionRef.current(-1),
+      onNext: () => navigationActionRef.current(1),
+    }) ?? null;
+    syncNavigation();
     player.on("cssFullscreen_change", onCssFullscreenChange);
     player.on("error", reportError);
 
@@ -108,10 +133,15 @@ export function ItemVideoPlayer({ item }: { item: ItemInfo }) {
       player.pause();
       player.destroy();
       playerRef.current = null;
+      navigationRef.current = null;
       mountEl.classList.remove("xgplayer-fullscreen-parent", "xgplayer-is-cssfullscreen");
       document.body.classList.remove("xgplayer-fullscreen-parent", "xgplayer-is-cssfullscreen");
     };
   }, [firstUrl, poster]);
+
+  useEffect(() => {
+    syncNavigation();
+  }, [videos, currentUrl, t]);
 
   // A refetch may remove the currently selected file. Return to the first source
   // instead of leaving the player attached to a URL no longer in the list.
@@ -130,7 +160,10 @@ export function ItemVideoPlayer({ item }: { item: ItemInfo }) {
     const player = playerRef.current;
     if (!player) return;
     const request = ++switchRef.current;
+    const previousUrl = navigationStateRef.current.currentUrl;
+    navigationStateRef.current.currentUrl = video.url;
     setSelectedUrl(video.url);
+    syncNavigation();
     const stillCurrent = () => playerRef.current === player && switchRef.current === request;
     const play = () => {
       if (!stillCurrent()) return;
@@ -138,7 +171,7 @@ export function ItemVideoPlayer({ item }: { item: ItemInfo }) {
         if (stillCurrent()) reportError();
       });
     };
-    if (video.url === currentUrl) {
+    if (video.url === previousUrl) {
       play();
       return;
     }
@@ -154,6 +187,13 @@ export function ItemVideoPlayer({ item }: { item: ItemInfo }) {
     }).catch(() => {
       if (stillCurrent()) reportError();
     });
+  };
+
+  navigationActionRef.current = (direction) => {
+    const state = navigationStateRef.current;
+    const index = state.videos.findIndex((video) => video.url === state.currentUrl);
+    const target = state.videos[index + direction];
+    if (index >= 0 && target) selectVideo(target);
   };
 
   const hasPlaylist = Boolean(item.videoList?.length);

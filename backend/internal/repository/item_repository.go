@@ -221,12 +221,7 @@ func writeMatchFolders(db *gorm.DB, itemID int64, folders model.MatchFoldersFiel
 		if len(folders.Values) == 0 {
 			return nil
 		}
-		if err := db.Exec(`CREATE TABLE items_match (
-			item_id INTEGER NOT NULL, folder TEXT NOT NULL, files_inside INTEGER DEFAULT 0
-		)`).Error; err != nil {
-			return err
-		}
-		if err := db.Exec(`CREATE INDEX idx_items_match_item_id ON items_match(item_id)`).Error; err != nil {
+		if err := ensureItemsMatchTable(db); err != nil {
 			return err
 		}
 	}
@@ -270,6 +265,16 @@ func writeMatchFolders(db *gorm.DB, itemID int64, folders model.MatchFoldersFiel
 		}
 	}
 	return nil
+}
+
+func ensureItemsMatchTable(db *gorm.DB) error {
+	if db.Migrator().HasTable("items_match") {
+		return nil
+	}
+	if err := db.Exec(`CREATE TABLE items_match(item_id INTEGER NOT NULL,folder TEXT NOT NULL,files_inside INTEGER DEFAULT 0)`).Error; err != nil {
+		return err
+	}
+	return db.Exec(`CREATE INDEX idx_items_match_item_id ON items_match(item_id)`).Error
 }
 
 func (r *ItemRepository) ValidateReference(reference model.ReferenceField, itemID int64) error {

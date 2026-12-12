@@ -194,6 +194,24 @@ func (s *CommandService) RunWithArgs(typ, path string, syncArgs SyncArgs) (strin
 		log.Printf("cmd run error name=%s err=%v output=%q", name, err, "")
 		return "", err
 	}
+	return s.runPreparedInvocation(name, inv)
+}
+
+// openMatchedDirectory receives only paths resolved within the saved match roots.
+func (s *CommandService) openMatchedDirectory(path string) (string, error) {
+	script, err := s.resolveScript("opendir")
+	if err != nil {
+		return "", err
+	}
+	inv, err := s.buildInvoke(script, s.formatFlag("Path", "path", path))
+	if err != nil {
+		return "", err
+	}
+	log.Printf("cmd run start name=opendir")
+	return s.runPreparedInvocation("opendir", inv)
+}
+
+func (s *CommandService) runPreparedInvocation(name string, inv scriptInvocation) (string, error) {
 	output, err := s.runner.Run(inv.Exe, inv.Args...)
 	if err != nil {
 		log.Printf("cmd run error name=%s err=%v output=%q", name, err, output)

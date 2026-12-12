@@ -1,0 +1,25 @@
+import { apiRequest } from '@/api/client';
+import type { ApiResult } from '@/api/types';
+import { CONFIG } from '@/constants';
+
+export interface MatchItem { id: number; base: string; category: string; name: string; title: string }
+export interface MatchCandidate extends MatchItem { matchedBy: 'name' | 'code' | 'nameWords'; categoryMatched: boolean }
+export interface MatchFolder { folder: string; sources: string[]; candidates: MatchCandidate[] }
+export interface MatchScan { folders: MatchFolder[]; warnings: { path: string; message: string }[]; skipped: number }
+export interface MatchRecord { id: number; itemId: number | null; folder: string | null; filesInside: number | null; item: MatchItem | null }
+export interface MatchPage { list: MatchRecord[]; total: number; page: number; pageSize: number }
+export interface MatchPaths { paths: string[] }
+
+async function request<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
+  const result = await apiRequest<ApiResult<T>>(`${CONFIG.apiUrl}${path}`, { method, data });
+  if (!result.success || result.data === undefined) throw new Error(result.message || 'api unreachable');
+  return result.data;
+}
+export const getMatchPaths = () => request<MatchPaths>('/api/settings/items-match');
+export const saveMatchPaths = (paths: string[]) => request<MatchPaths>('/api/settings/items-match', 'PUT', { paths });
+export const scanMatchFolders = () => request<MatchScan>('/api/items-match/scan', 'POST');
+export const openMatchFolder = (folder: string) => request<{ path: string }>('/api/items-match/open-folder', 'POST', { folder });
+export const importMatchFolders = (matches: { folder: string; itemId: number }[]) => request<{ added: number; skipped: number }>('/api/items-match/import', 'POST', { matches });
+export const getMatchRecords = (keyword: string, page: number, pageSize = 20) => request<MatchPage>(`/api/items-match?${new URLSearchParams({ keyword, page: String(page), pageSize: String(pageSize) })}`);
+export const updateMatchRecord = (record: MatchRecord, itemId: number, folder: string) => request<MatchRecord>(`/api/items-match/${record.id}`, 'PUT', { itemId, folder, original: { itemId: record.itemId, folder: record.folder } });
+export const deleteMatchRecord = (record: MatchRecord) => request<{ deleted: number }>(`/api/items-match/${record.id}`, 'DELETE', { original: { itemId: record.itemId, folder: record.folder } });

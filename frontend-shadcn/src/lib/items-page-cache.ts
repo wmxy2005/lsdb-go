@@ -232,6 +232,14 @@ export function saveItemsPageCache(
 // Keyed by the exact `location.search` string the items page will see.
 let pendingSeed: { search: string; data: ApiResult<PageInfo> } | null = null;
 
+export function invalidateItemsPageData() {
+  pendingSeed = null;
+  try {
+    const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
+    keys.forEach((key) => { if (key?.startsWith(PAGE_PREFIX)) localStorage.removeItem(key); });
+  } catch { /* storage may be unavailable */ }
+}
+
 export function seedItemsPageData(search: string, data: ApiResult<PageInfo>) {
   if (!data.success) return;
   pendingSeed = { search, data };

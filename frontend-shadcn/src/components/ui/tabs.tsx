@@ -57,7 +57,8 @@ const TabsTrigger = React.forwardRef<
   React.ComponentRef<typeof TabsPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>
 >(({ className, children, value, ...props }, ref) => {
-  const selected = React.useContext(TabsValueContext) === value;
+  const currentValue = React.useContext(TabsValueContext);
+  const selected = currentValue === value;
   const indicatorId = React.useContext(TabsIndicatorContext);
   return (
     <TabsPrimitive.Trigger
@@ -75,6 +76,7 @@ const TabsTrigger = React.forwardRef<
       {selected && (
         <motion.span
           layoutId={`${indicatorId}-indicator`}
+          layoutDependency={currentValue}
           className="absolute inset-0 -z-10 rounded-md bg-background shadow-sm ring-1 ring-primary/20"
           transition={{ type: 'spring', stiffness: 420, damping: 32 }}
         />

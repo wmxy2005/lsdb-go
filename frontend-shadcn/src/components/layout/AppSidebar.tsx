@@ -32,7 +32,7 @@ import {
 
 import { useAuth } from "@/hooks/use-auth"
 
-import { Archive, ArrowLeftRight, BarChart3, CalendarClock, ChevronDown, ChevronUp, Gauge, KeyRound, LogOut, MonitorCog, Wrench } from "lucide-react"
+import { Archive, ArrowLeftRight, BarChart3, CalendarClock, ChevronDown, ChevronUp, FolderCog, Gauge, KeyRound, LogOut, MonitorCog, Wrench } from "lucide-react"
 
 import { useEffect, useRef, useState } from "react"
 
@@ -446,6 +446,14 @@ export function AppSidebar() {
                     <BarChart3 className="mr-2.5 size-4" />
 
                     <span className="font-medium">{t("nav.stats")}</span>
+
+                  </DropdownMenuItem>
+
+                  <DropdownMenuItem onClick={() => navigate("/settings/items-match")} className="rounded-lg py-2 cursor-pointer">
+
+                    <FolderCog className="mr-2.5 size-4" />
+
+                    <span className="font-medium">{t("nav.matchSettings")}</span>
 
                   </DropdownMenuItem>
 

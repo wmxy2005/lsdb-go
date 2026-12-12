@@ -16,6 +16,11 @@ const BACKEND_ERROR_KEYS: Record<string, string> = {
   'reference_id must be a positive integer or null': 'edit.reference.invalid',
   'matchfolders must be an array of safe relative folder paths': 'edit.matchFolders.invalid',
   'api unreachable': 'toast.apiUnreachable',
+  'invalid match request': 'matchSettings.invalid',
+  'match data changed; refresh and try again': 'matchSettings.changed',
+  'this item already has the folder association': 'matchSettings.conflict',
+  'matched item does not exist': 'matchSettings.missingItem',
+  'matched folder is unavailable': 'matchSettings.folderUnavailable',
 };
 
 // Localizes a backend error message: returns the translation for a known

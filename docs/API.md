@@ -130,6 +130,12 @@ erDiagram
 | GET | `/api/items/:id` | ✅ | 档案详情 |
 | POST | `/api/items` | ✅ | 创建档案 |
 | PUT | `/api/items/:id` | ✅ | 更新档案 |
+| GET/PUT | `/api/settings/items-match` | ✅ | 读取/保存匹配视频根目录 |
+| POST | `/api/items-match/scan` | ✅ | 扫描新文件夹与项目候选 |
+| POST | `/api/items-match/import` | ✅ | 确认新增所选关联 |
+| POST | `/api/items-match/open-folder` | ✅ | 打开配置目录下的文件夹 |
+| GET | `/api/items-match` | ✅ | 搜索、分页读取已有匹配 |
+| PUT/DELETE | `/api/items-match/:id` | ✅ | 修改/删除单条匹配 |
 | GET | `/api/favorites` | ✅ | 收藏列表 |
 | POST | `/api/items/:id/favorite` | ✅ | 收藏 |
 | DELETE | `/api/items/:id/favorite` | ✅ | 取消收藏 |
@@ -247,7 +253,8 @@ erDiagram
 
 - `settings` 表使用键 `items_match_list`，`value` 保存 JSON 字符串数组。无需增加表字段或修改 schema 版本；缺省或空数组表示关闭匹配视频扫描。
 - 每条路径下查找 `items_match.folder` 对应目录，支持绝对路径、Windows 网络共享路径；相对路径按后端工作目录解析。配置只供服务端使用，不在公开的 `/api/config` 中返回。
-- 示例 SQL（在实际服务数据库中执行；本次不提供配置编辑接口或页面）：
+- 前端侧栏底部用户菜单和顶部用户头像弹出菜单中，“访问统计”下方的“目录匹配”（`/settings/items-match`）提供目录添加、移除和保存，以及扫描匹配、已有匹配管理。目录更改保存后生效；删除根目录配置保留已有关联。
+- 也可通过 SQL 配置（在实际服务数据库中执行）：
 
 ```sql
 INSERT INTO settings (key, value, updated_at)
@@ -256,6 +263,86 @@ ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated
 ```
 
 - 修改后下次详情请求立即生效。无匹配表、无匹配记录、目录不存在或不可读时跳过；非法 JSON 配置记录日志并按空配置处理。扫描支持 MP4、WebM、MOV、MKV、AVI、M4V、WMV、FLV、MPG、MPEG、TS、MTS、M2TS、OGV、3GP，扩展名不区分大小写。浏览器能否播放仍取决于容器与编码，不提供转码。
+
+#### 目录匹配页视图状态
+
+`/settings/items-match` 使用 URL 保存视图条件，默认值省略：
+
+| 参数 | 用途 | 默认值 |
+| --- | --- | --- |
+| tab | `paths` / `scan` / `existing` | `paths` |
+| page / pageSize | 已有匹配页码、每页条数 | 1 / 20 |
+| keyword | 已有匹配搜索词 | 空 |
+| scanPage / scanPageSize | 扫描结果页码、每页条数 | 1 / 20 |
+
+- 两个列表独立保留分页条件；每页条数支持 20、50。tab 和分页变更新增历史条目，关键词延迟 300ms 写入并替换当前历史条目，同时回到已有匹配第一页。
+- 从详情或浏览器历史返回时，恢复 tab、关键词、页码和滚动位置；新导航、主动翻页或搜索回到顶部。非法 URL 条件回退到默认值，结果页码越界时替换 URL 为有效页码。
+- 当前浏览器标签页的内存保留扫描结果、勾选候选和目录草稿，返回不重复扫描；刷新只恢复 URL 条件，清空这些临时状态和滚动缓存。重新扫描、目录配置变化及关联维护会按操作结果更新或清除扫描缓存。
+
+#### GET /api/settings/items-match（需鉴权）
+
+- 返回 `data: {"paths":["D:\\Videos","\\\\NAS\\Videos"]}`；未配置时 `paths` 为 `[]`。
+
+#### PUT /api/settings/items-match（需鉴权）
+
+- 请求体：`{"paths":["D:\\Videos","E:\\Videos"]}`，返回保存后的 `{paths}`。
+- 去除首尾空白、规范化路径并去重；允许目录暂时不存在或离线。`[]` 清空配置，缺省、`null`、非字符串数组或空白路径返回 **400**。
+
+#### POST /api/items-match/scan（需鉴权）
+
+- 无需请求体。只扫描每个已保存根目录下一层文件夹，不递归查找待匹配 folder。
+- 按 folder 名全局排除 `items_match` 已有记录，包含关联项目已不存在的记录；同名文件夹在多个根目录中合并，`sources` 保留来源。不可访问的目录跳过并返回警告。
+- 主要匹配 `items.name` 中的名称或完整编号，兼容分隔符与常见名称别名；`category` 相符时提高候选排序，不作为强制分类过滤条件。返回全部候选供勾选，同一 folder 可选择多个项目；扫描本身不写入关联。
+- 返回示例（`data`）：
+
+```json
+{
+  "folders": [{
+    "folder": "032026_01-10MU",
+    "sources": ["D:\\Videos"],
+    "candidates": [{
+      "id": 3, "base": "video", "category": "10musume",
+      "name": "032026_01", "title": "示例",
+      "matchedBy": "code", "categoryMatched": true
+    }]
+  }],
+  "warnings": [{"path": "E:\\Videos", "message": "unavailable"}],
+  "skipped": 2
+}
+```
+
+- `matchedBy` 为 `name`、`code` 或 `nameWords`。未匹配的 folder 返回空候选数组；`skipped` 是已忽略的不同 folder 数量。
+
+#### POST /api/items-match/import（需鉴权）
+
+- 请求体：`{"matches":[{"folder":"032026_01-10MU","itemId":3},{"folder":"032026_01-10MU","itemId":4}]}`。
+- 返回 `data: {"added":2,"skipped":0}`。只新增关联，新记录的 `files_inside` 为 0；保留所有已有记录。
+- 以本次导入开始时的已有 folder 集合排除记录，保证一个新 folder 可同时关联多个项目；重复选择或重复导入会跳过。导入前重新检查目录、项目和候选匹配；已失效的候选返回 **409** 并回滚整个批次。空列表、非法路径或 item ID 返回 **400**。
+
+#### GET /api/items-match（需鉴权）
+
+- 查询参数：`keyword` 搜索 folder、项目 name/title 或 item ID；`page` 默认 1，`pageSize` 默认 50、范围 1–200。
+- 返回 `data: {"list":[{"id":7,"itemId":3,"folder":"032026_01-10MU","filesInside":0,"item":{"id":3,"base":"video","category":"10musume","name":"032026_01","title":"示例"}}],"total":1,"page":1,"pageSize":50}`。
+- `id` 为匹配记录的 SQLite `rowid`，按倒序分页。历史空字段保留 `null`；关联项目不存在时 `item` 为 `null`，记录仍可显示、修改和删除。
+- 两类匹配列表中，关联项目上方的 ID 和标题可点击进入详情页，下方分类和名称为普通文字；悬停或键盘聚焦该行时显示打开、编辑、删除图标，隐藏时保留占位，执行打开请求时其他行保持隐藏。触屏设备保持图标可用，已不存在的项目不提供详情链接。
+
+#### POST /api/items-match/open-folder（需鉴权）
+
+- 请求体：`{"folder":"032026_01-10MU"}`。按当前 `items_match_list` 配置顺序查找第一个存在的对应文件夹，复用详情页的 `opendir` 脚本在服务端打开，返回 `data: {"path":"D:\\Videos\\032026_01-10MU"}`。
+- “扫描匹配”和“已有匹配”列表的文件夹名称后提供打开图标；未导入的候选和历史关联均可打开。空 folder 不显示图标。
+- 只接受安全的相对 folder，解析实际路径并检查符号链接目标仍位于配置根目录内。不扩大原 `/api/cmd/opendir` 的资源根目录限制。
+- 非法请求返回 **400**；未配置根目录、全部离线或对应文件夹不存在返回 **404**；打开脚本执行失败按现有命令接口返回错误。
+
+#### PUT /api/items-match/:id（需鉴权）
+
+- 请求体：`{"itemId":4,"folder":"offline-folder","original":{"itemId":3,"folder":"032026_01-10MU"}}`，返回更新后的匹配记录。
+- 仅修改关联项目和 folder，`files_inside` 保留原值并在页面中只读。目标项目须存在；folder 为相对目录名，可暂时不存在或离线，禁止空路径、绝对路径和 `..` 段。
+- `original` 必须包含读取时的 `itemId` 和 `folder`，允许历史值为 `null`。记录已变化或相同项目已有该 folder 时返回 **409**；记录不存在返回 **404**，非法请求返回 **400**。
+
+#### DELETE /api/items-match/:id（需鉴权）
+
+- 请求体：`{"original":{"itemId":3,"folder":"032026_01-10MU"}}`，返回 `data: {"deleted":1}`。使用与修改相同的原值校验。
+- 只删除这一条数据库关联，保留磁盘目录和文件。folder 的最后一条关联删除后，下次扫描可再次发现该 folder。
 
 #### GET /api/matched-video（需鉴权）
 

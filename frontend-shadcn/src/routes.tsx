@@ -16,6 +16,7 @@ const ToolPage = lazy(() => import('@/pages/ToolPage'));
 const SchedulePage = lazy(() => import('@/pages/SchedulePage'));
 const TransferPage = lazy(() => import('@/pages/TransferPage'));
 const StatsPage = lazy(() => import('@/pages/StatsPage'));
+const ItemMatchSettingsPage = lazy(() => import('@/pages/ItemMatchSettingsPage'));
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 
 export const router = createBrowserRouter([
@@ -34,6 +35,7 @@ export const router = createBrowserRouter([
           { path: 'transfer', element: <CmdFeatureRoute><TransferPage /></CmdFeatureRoute> },
           { path: 'items', element: <ProtectedRoute><ItemsPage /></ProtectedRoute> },
           { path: 'stats', element: <ProtectedRoute><StatsPage /></ProtectedRoute> },
+          { path: 'settings/items-match', element: <ProtectedRoute><ItemMatchSettingsPage /></ProtectedRoute> },
           { path: 'items/role/:id', element: <ProtectedRoute><RolePage /></ProtectedRoute> },
           { path: 'items/:itemId', element: <ProtectedRoute><ItemDetailPage /></ProtectedRoute> },
           { path: '*', element: <NotFoundPage /> },

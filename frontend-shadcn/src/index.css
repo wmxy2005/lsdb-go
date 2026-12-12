@@ -328,6 +328,51 @@
   }
 }
 
+.xgplayer .item-video-navigation {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 100%;
+}
+
+.xgplayer .item-video-navigation[hidden] {
+  display: none;
+}
+
+.xgplayer .item-video-navigation button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+
+.xgplayer .item-video-navigation button:not(:disabled):hover {
+  background: rgb(255 255 255 / 12%);
+}
+
+.xgplayer .item-video-navigation button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+
+.xgplayer .item-video-navigation button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.xgplayer .item-video-navigation svg {
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+
 /* xgplayer CSS fullscreen: lock page scroll */
 body.item-detail-player-fs {
   overflow: hidden !important;

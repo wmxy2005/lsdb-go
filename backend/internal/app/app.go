@@ -67,6 +67,7 @@ func New() (*Server, error) {
 	resourceSvc := service.NewResourceService(cfg.FileRoot)
 	roleSvc := service.NewRoleService(roleRepo, resourceSvc)
 	configSvc := service.NewConfigService(settingRepo, cfg)
+	itemMatchSvc := service.NewItemMatchService(repository.NewItemMatchRepository(db), configSvc, commandSvc)
 	matchedVideoSvc := service.NewMatchedVideoService(itemRepo, configSvc)
 	itemSvc := service.NewItemService(itemRepo, roleSvc, resourceSvc, matchedVideoSvc)
 	favoriteSvc := service.NewFavoriteService(favoriteRepo)
@@ -84,6 +85,7 @@ func New() (*Server, error) {
 	speedTestHandler := handler.NewSpeedTestHandler()
 	transferHandler := handler.NewTransferHandler(transferSvc)
 	configHandler := handler.NewConfigHandler(configSvc)
+	itemMatchHandler := handler.NewItemMatchHandler(itemMatchSvc)
 	statsHandler := handler.NewStatsHandler(statsSvc)
 
 	if mode := strings.TrimSpace(cfg.GinMode); mode != "" {
@@ -154,6 +156,14 @@ func New() (*Server, error) {
 	api := r.Group("/api")
 	api.Use(middleware.AuthRequired(authSvc))
 	api.GET("/auth/current", authHandler.Current)
+	api.GET("/settings/items-match", configHandler.GetItemsMatch)
+	api.PUT("/settings/items-match", configHandler.SaveItemsMatch)
+	api.GET("/items-match", itemMatchHandler.List)
+	api.POST("/items-match/scan", itemMatchHandler.Scan)
+	api.POST("/items-match/import", itemMatchHandler.Import)
+	api.POST("/items-match/open-folder", itemMatchHandler.OpenFolder)
+	api.PUT("/items-match/:id", itemMatchHandler.Update)
+	api.DELETE("/items-match/:id", itemMatchHandler.Delete)
 	api.POST("/auth/logout", authHandler.Logout)
 	api.POST("/auth/password", authHandler.ChangePassword)
 	if !cfg.CmdSkipAuth {

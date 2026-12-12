@@ -47,6 +47,12 @@ func mapError(err error) (status, code int, msg string) {
 		return http.StatusBadRequest, 400, err.Error()
 	case errors.Is(err, service.ErrInvalidMatchFolders):
 		return http.StatusBadRequest, 400, err.Error()
+	case errors.Is(err, service.ErrInvalidMatchRequest), errors.Is(err, service.ErrMatchItemNotFound):
+		return http.StatusBadRequest, 400, err.Error()
+	case errors.Is(err, service.ErrMatchChanged), errors.Is(err, service.ErrMatchConflict):
+		return http.StatusConflict, 409, err.Error()
+	case errors.Is(err, service.ErrMatchFolderUnavailable):
+		return http.StatusNotFound, 404, err.Error()
 	case errors.Is(err, service.ErrUsernameTaken):
 		return http.StatusConflict, 409, service.ErrUsernameTaken.Error()
 	case errors.Is(err, service.ErrItemRenameSourceMissing):
