@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 )
 
@@ -35,7 +36,10 @@ type Item struct {
 	Content     string  `json:"content"      gorm:"column:content"`
 	Images      string  `json:"images"       gorm:"column:images"`
 	Type        *int64  `json:"type"         gorm:"column:type;index"`
+	IsPrimary   int64   `json:"isPrimary"    gorm:"column:is_primary;->;-:migration"`
+	PrimaryID   int64   `json:"primaryId"    gorm:"column:primary_id;->;-:migration"`
 	Favi        *int64  `json:"favi"         gorm:"column:favi;->;<-:false"`
+	IsMatched   bool    `json:"isMatched"    gorm:"column:is_matched;->;-:migration"`
 }
 
 func (Item) TableName() string { return "items" }
@@ -75,24 +79,24 @@ func (Setting) TableName() string { return "settings" }
 
 // CmdSchedule is a persisted command timer (one-shot or cron).
 type CmdSchedule struct {
-	ID          int64  `gorm:"column:id;primaryKey;autoIncrement;not null" json:"id"`
+	ID          int64         `gorm:"column:id;primaryKey;autoIncrement;not null" json:"id"`
 	Name        string        `gorm:"column:name;not null" json:"name"`
 	Description string        `gorm:"column:description;default:''" json:"description"`
 	Enabled     bool          `gorm:"column:enabled;not null;default:true" json:"enabled"`
-	Kind        string `gorm:"column:kind;not null" json:"kind"` // once | cron
-	RunAt       string `gorm:"column:run_at;default:''" json:"runAt"`
-	CronExpr    string `gorm:"column:cron_expr;default:''" json:"cronExpr"`
+	Kind        string        `gorm:"column:kind;not null" json:"kind"` // once | cron
+	RunAt       string        `gorm:"column:run_at;default:''" json:"runAt"`
+	CronExpr    string        `gorm:"column:cron_expr;default:''" json:"cronExpr"`
 	Path        string        `gorm:"column:path;default:''" json:"path"`
 	Base        string        `gorm:"column:base;default:''" json:"base"`
 	Category    string        `gorm:"column:category;default:''" json:"category"`
 	Item        string        `gorm:"column:item;default:''" json:"item"`
 	ExtraArgs   []CmdExtraArg `gorm:"column:extra_args;serializer:json;not null" json:"extraArgs"`
 	OnceDone    bool          `gorm:"column:once_done;not null;default:false" json:"onceDone"`
-	LastRunAt   string `gorm:"column:last_run_at;default:''" json:"lastRunAt"`
-	LastStatus  string `gorm:"column:last_status;default:''" json:"lastStatus"`
-	LastMessage string `gorm:"column:last_message;default:''" json:"lastMessage"`
-	CreatedAt   string `gorm:"column:created_at;not null" json:"createdAt"`
-	UpdatedAt   string `gorm:"column:updated_at;not null" json:"updatedAt"`
+	LastRunAt   string        `gorm:"column:last_run_at;default:''" json:"lastRunAt"`
+	LastStatus  string        `gorm:"column:last_status;default:''" json:"lastStatus"`
+	LastMessage string        `gorm:"column:last_message;default:''" json:"lastMessage"`
+	CreatedAt   string        `gorm:"column:created_at;not null" json:"createdAt"`
+	UpdatedAt   string        `gorm:"column:updated_at;not null" json:"updatedAt"`
 }
 
 func (CmdSchedule) TableName() string { return "cmd_schedules" }
@@ -122,25 +126,61 @@ type VisitLog struct {
 func (VisitLog) TableName() string { return "visit_logs" }
 
 type ItemWrite struct {
-	Base        *string    `json:"base"`
-	Category    *string    `json:"category"`
-	Subcategory *string    `json:"subcategory"`
-	Name        *string    `json:"name"`
-	Title       *string    `json:"title"`
-	Date        *string    `json:"date"`
-	Thumbnail   *string    `json:"thumbnail"`
-	Roll        *string    `json:"roll"`
-	Trailer     *string    `json:"trailer"`
-	Tag         *ListField `json:"tag"`
-	Tag2        *ListField `json:"tag2"`
-	Tag3        *ListField `json:"tag3"`
-	Tags        *ListField `json:"tags"`
-	Tags2       *ListField `json:"tags2"`
-	Tags3       *ListField `json:"tags3"`
-	Extra       *string    `json:"extra"`
-	Content     *string    `json:"content"`
-	Images      *ListField `json:"images"`
-	Type        *int64     `json:"type"`
+	ReferenceID ReferenceField `json:"reference_id"`
+	Base        *string        `json:"base"`
+	Category    *string        `json:"category"`
+	Subcategory *string        `json:"subcategory"`
+	Name        *string        `json:"name"`
+	Title       *string        `json:"title"`
+	Date        *string        `json:"date"`
+	Thumbnail   *string        `json:"thumbnail"`
+	Roll        *string        `json:"roll"`
+	Trailer     *string        `json:"trailer"`
+	Tag         *ListField     `json:"tag"`
+	Tag2        *ListField     `json:"tag2"`
+	Tag3        *ListField     `json:"tag3"`
+	Tags        *ListField     `json:"tags"`
+	Tags2       *ListField     `json:"tags2"`
+	Tags3       *ListField     `json:"tags3"`
+	Extra       *string        `json:"extra"`
+	Content     *string        `json:"content"`
+	Images      *ListField     `json:"images"`
+	Type        *int64         `json:"type"`
+}
+
+var ErrInvalidReferenceID = errors.New("reference_id must be a positive integer or null")
+var ErrLegacyReferenceID = errors.New("referenceId is no longer supported; use reference_id")
+
+func (w *ItemWrite) UnmarshalJSON(data []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	for name := range fields {
+		if strings.EqualFold(name, "referenceId") {
+			return ErrLegacyReferenceID
+		}
+	}
+	type plainItemWrite ItemWrite
+	return json.Unmarshal(data, (*plainItemWrite)(w))
+}
+
+// ReferenceField distinguishes an omitted association from an explicit removal.
+type ReferenceField struct {
+	Present bool
+	Value   *int64
+}
+
+func (f *ReferenceField) UnmarshalJSON(data []byte) error {
+	var value *int64
+	if err := json.Unmarshal(data, &value); err != nil {
+		return ErrInvalidReferenceID
+	}
+	if value != nil && *value <= 0 {
+		return ErrInvalidReferenceID
+	}
+	f.Present, f.Value = true, value
+	return nil
 }
 
 type ListField struct {
@@ -259,6 +299,8 @@ type ItemQuery struct {
 	DateTo      string
 	MatchMode   string
 	Favi        bool
+	Matched     bool
+	Primary     bool
 	Type        string
 	Sort        string
 	Page        int

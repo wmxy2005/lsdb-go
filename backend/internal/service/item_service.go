@@ -60,6 +60,8 @@ func (s *ItemService) List(q model.ItemQuery) (map[string]any, error) {
 		"dateTo":      q.DateTo,
 		"matchMode":   q.MatchMode,
 		"favi":        q.Favi,
+		"matched":     q.Matched,
+		"primary":     q.Primary,
 		"type":        q.Type,
 		"sort":        q.Sort,
 		"page":        q.Page,
@@ -99,6 +101,9 @@ func (s *ItemService) Update(id string, req model.ItemWrite, userID int64) (map[
 	if req.Name != nil {
 		trimmed := strings.TrimSpace(*req.Name)
 		req.Name = &trimmed
+	}
+	if err := s.items.ValidateReference(req.ReferenceID, current.ID); err != nil {
+		return nil, err
 	}
 	plan, err := s.planItemRename(current, req)
 	if err != nil {
@@ -244,31 +249,39 @@ func samePathDifferentCase(a, b string) (bool, error) {
 }
 
 func (s *ItemService) ItemMap(item model.Item, detail bool) map[string]any {
+	var referenceID *int64
+	if item.IsPrimary == 0 {
+		referenceID = &item.PrimaryID
+	}
 	m := map[string]any{
-		"id":          item.ID,
-		"base":        item.Base,
-		"category":    item.Category,
-		"subcategory": item.Subcategory,
-		"name":        item.Name,
-		"created_at":  item.CreatedAt,
-		"updated_at":  item.UpdatedAt,
-		"title":       item.Title,
-		"date":        item.Date,
-		"thumbnail":   item.Thumbnail,
-		"roll":        item.Roll,
-		"trailer":     item.Trailer,
-		"tag":         item.Tag,
-		"tag2":        item.Tag2,
-		"tag3":        item.Tag3,
-		"extra":       item.Extra,
-		"content":     item.Content,
-		"images":      item.Images,
-		"type":        item.Type,
-		"favi":        item.Favi,
-		"avatar":      avatar(item.Base),
-		"avatarSrc":   s.avatarSrc(item),
-		"tagList":     tagList(item),
-		"isFavi":      item.Favi != nil,
+		"id":           item.ID,
+		"base":         item.Base,
+		"category":     item.Category,
+		"subcategory":  item.Subcategory,
+		"name":         item.Name,
+		"created_at":   item.CreatedAt,
+		"updated_at":   item.UpdatedAt,
+		"title":        item.Title,
+		"date":         item.Date,
+		"thumbnail":    item.Thumbnail,
+		"roll":         item.Roll,
+		"trailer":      item.Trailer,
+		"tag":          item.Tag,
+		"tag2":         item.Tag2,
+		"tag3":         item.Tag3,
+		"extra":        item.Extra,
+		"content":      item.Content,
+		"images":       item.Images,
+		"type":         item.Type,
+		"favi":         item.Favi,
+		"avatar":       avatar(item.Base),
+		"avatarSrc":    s.avatarSrc(item),
+		"tagList":      tagList(item),
+		"isFavi":       item.Favi != nil,
+		"isMatched":    item.IsMatched,
+		"isPrimary":    item.IsPrimary,
+		"primaryId":    item.PrimaryID,
+		"reference_id": referenceID,
 	}
 	if item.Thumbnail != nil && *item.Thumbnail != "" {
 		// m["thumbnailPath"] = filepath.Join(item.Base, item.Category, item.Subcategory, item.Name, *item.Thumbnail)

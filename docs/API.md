@@ -15,6 +15,9 @@
 数据库为 **SQLite**，路径由环境变量 `LSDB_DB_PATH` 配置（在 `backend/` 下运行时默认 `data/test.db`，见 `.env.example`）。数据访问层使用 **GORM**（纯 Go 驱动 `github.com/glebarez/sqlite`，无 CGO 依赖）。
 四张表（`user`、`items`、`itemfavi`、`role`）均由 GORM `AutoMigrate` 在启动时自动创建。旧版 camelCase 列名或需补齐 `itemfavi` 唯一索引时，在 `backend/` 执行 `go run scripts/migrate_test_db.go`（默认读取 `.env` 中的 `LSDB_DB_PATH`）。以下字段含义结合 `model.go` 整理。
 
+后端启动迁移还会创建 `items_reference`，并将旧版复合主键升级为 `item_id` 单列主键；同一 `item_id` 的旧关联保留最小 `reference_id`。
+schema v13 将关联表统一为 snake_case：`items_match.itemId→item_id`、`isPrimary→is_primary`，`items_reference.itemId→item_id`、`referenceId→reference_id`。旧列与新列并存时迁移失败并回滚；重复迁移不改变数据。
+
 ### 1.1 user（迁移创建，结构明确）
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
@@ -63,6 +66,17 @@
 | images | TEXT | `name@image.jpg;...` → `imageList` |
 | remark | TEXT | 备注 |
 | base | TEXT | 所属 base |
+
+### 1.5 items_reference（项目关联）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| item_id | INTEGER PRIMARY KEY NOT NULL | 关联 `items.id`，每个项目仅有一条主项目关联 |
+| reference_id | INTEGER NOT NULL | 主项目 ID，关联 `items.id`；不同项目可共享同一个主项目 |
+
+`reference_id` 建有索引 `idx_items_reference_reference_id`。旧表迁移在事务中完成，保留外键和该索引；迁移失败时回滚关联表变更。
+
+`items_match` 使用 `item_id`、`folder`、`files_inside`、`is_primary`，索引为 `idx_items_match_item_id`。同一项目可对应多个文件夹；匹配表不存在时继续按未匹配处理。
 
 **关系图（推断）：**
 
@@ -169,6 +183,10 @@ erDiagram
 
 #### GET /api/items（需鉴权）
 - 说明：档案列表查询。
+- 每条档案返回布尔字段 `isMatched`：`items_match.item_id` 存在对应档案 ID 时为 `true`，否则为 `false`；数据库尚未创建 `items_match` 表时为 `false`。
+- 每条档案返回数值字段 `isPrimary` 和 `primaryId`：当前档案 `id` 存在于 `items_reference.item_id` 时，`isPrimary=0`，`primaryId` 为对应的 `reference_id`；否则 `isPrimary=1`，`primaryId` 为当前档案 `id`。两个字段均按查询实时计算，不存储在 `items` 表中。
+- 同时返回 `reference_id: number | null`：存在直接关联时为关联 ID，无关联时为 `null`，供编辑面板回填；与无关联时回退到自身 ID 的 `primaryId` 区分。
+- 后端数据库中每个 `item_id` 仅有一条关联；旧表迁移时保留最小 `reference_id`。`primaryId` 不递归查找最终主项目。历史自身关联仍返回 `isPrimary=0`，可读取和解除，但接口禁止新写入自身关联。例如关联 `(item_id=1, reference_id=2)`，项目 1 返回 `isPrimary=0, primaryId=2`；项目 2 若没有自己的关联，则返回 `isPrimary=1, primaryId=2`。
 - 查询参数（均可选）：
 
 | 参数 | 类型 | 说明 |
@@ -181,10 +199,16 @@ erDiagram
 | dateFrom / dateTo | string | 日期区间（`a.date >= / <=`） |
 | matchMode | string | 文本条件匹配模式：`or` 时 keyword / tag / category 之间用 OR 连接，默认（空）用 AND；base/subcategory/type/日期等标量条件始终 AND |
 | favi | bool | true 仅返回已收藏 |
+| matched | bool | true 仅返回已关联本地文件夹的档案；缺省或 false 不限制关联状态，可与 favi=true 取交集 |
+| primary | bool | 默认 true，仅返回主项目（isPrimary=1，即 items_reference 中不存在对应 item_id）；false 返回所有项目 |
 | type | string | 类型过滤 |
 | sort | string | `date`/`dateAsc`/`idAsc`/默认(id desc) |
 | page / current | int | 页码（默认 1） |
 | pageSize | int | 每页（默认 20，最大 100） |
+
+`matched=true` 始终与其他筛选条件取交集，不受 `matchMode=or` 影响。数据库尚未创建 `items_match` 表时，开启此筛选返回空结果。列表响应中的 `matched` 布尔字段回显筛选是否开启。
+
+`primary=true` 同样与其他筛选条件取交集，并在统计总数和分页之前应用。列表响应中的 `primary` 布尔字段回显筛选状态；`items_reference` 为空或尚未创建时，所有项目均为主项目。
 
 - 成功响应（节选关键字段）：
 ```json
@@ -192,13 +216,15 @@ erDiagram
   "success": true,
   "data": {
     "page": 1, "current": 1, "pageSize": 20, "pages": 5, "total": 92,
+    "matched": false,
+    "primary": true,
     "costTime": 0.0123,
     "roleList": [],
     "title": "...", "message": "92 record(s), 5 page(s)",
     "list": [
       {
         "id": 1, "base": "wallpaper", "category": "...", "name": "...",
-        "title": "...", "tag": ";a;b;", "isFavi": false,
+        "title": "...", "tag": ";a;b;", "isFavi": false, "isMatched": false, "isPrimary": 1, "primaryId": 1, "reference_id": null,
         "avatar": "WAL", "avatarSrc": "/api/resource?...logo.png",
         "tagList": [{"type":"base","tagIndex":0,"value":"wallpaper"}],
         "thumbnailW": 320, "thumbnailH": 200
@@ -210,6 +236,9 @@ erDiagram
 
 #### GET /api/items/:id（需鉴权）
 - 说明：档案详情，相比列表额外返回 `imgList`、`imgList1`(宽图≥200)、`imgList2`(窄图)、`fileList`、`videoThumbnail`。
+- 同样返回布尔字段 `isMatched`，判断规则与列表一致。
+- 同样返回数值字段 `isPrimary` 和 `primaryId`，判断规则与列表一致；详情查询不受主项目筛选限制。创建、更新后的详情响应同样包含这两个字段。
+- 同样返回可为空的 `reference_id` 字段。
 - 失败：不存在 → HTTP **404**，`success: false`。
 
 #### POST /api/items（需鉴权）
@@ -223,10 +252,15 @@ erDiagram
 }
 ```
 - 成功响应：`{ "success": true, "data": { ...item detail... } }`
+- 可提交 `reference_id` 正整数以设置直接关联，省略或 `null` 表示不设置关联。目标必须存在；项目与关联在同一事务创建，失败不保留新项目。
+- 请求只接受 `reference_id`；出现旧字段 `referenceId` 时返回 HTTP **400**，提示 `referenceId is no longer supported; use reference_id`。同时提交新旧字段也拒绝，其他项目字段不会被写入。
 
 #### PUT /api/items/:id（需鉴权）
 - 说明：部分更新，未提供字段不更新；无任何可更新字段时返回 HTTP **400**，`success: false`。
 - 请求体：同 `ItemWrite` 子集。
+- `reference_id` 支持三态：省略则保留原关联，正整数则设置或替换关联，`null` 则解除关联。可单独提交此字段；数值必须为正整数、目标存在且不等于当前项目 ID，否则返回 HTTP **400**。允许链式直接关联，不递归解析；创建接口同样禁止自身关联。
+- 项目字段与关联在同一事务保存，任一写入失败都会回滚。成功响应为完整档案详情，包含更新后的 `reference_id`、`isPrimary` 和 `primaryId`。
+- 编辑面板通过全项目搜索及 ID 精确查询选择关联，结果排除当前项目，支持分页加载和清空，点击保存后生效；搜索与回填查询使用 `noTrack=1`。
 
 **前后端契约（已对齐）**
 
@@ -241,6 +275,8 @@ erDiagram
 
 #### GET /api/favorites（需鉴权）
 - 说明：等价于列表接口并强制 `favi=true`，返回结构同 `GET /api/items`。
+- 支持 `matched=true`，仅返回当前用户已收藏且已关联本地文件夹的档案。
+- 默认启用 `primary=true`，仅返回主项目；设置 `primary=false` 可查看所有收藏项目。
 
 #### POST /api/items/:id/favorite（需鉴权）
 - 说明：收藏；若存在过期记录则恢复为 `expired=0`。

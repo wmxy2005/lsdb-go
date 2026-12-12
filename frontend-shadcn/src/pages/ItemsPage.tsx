@@ -311,6 +311,8 @@ const searchParsers = {
   base: parseAsString,
   type: parseAsString,
   favi: parseAsString,
+  matched: parseAsString,
+  primary: parseAsString,
   sort: parseAsString,
   page: parseAsInteger.withDefault(1),
   pageSize: parseAsInteger.withDefault(20),
@@ -340,6 +342,8 @@ export default function ItemsPage() {
       base: params.base,
       type: params.type,
       favi: params.favi,
+      matched: params.matched,
+      primary: params.primary,
       sort: params.sort,
       page: params.page,
       pageSize: hasPageSizeParam
@@ -357,6 +361,8 @@ export default function ItemsPage() {
       params.base,
       params.type,
       params.favi,
+      params.matched,
+      params.primary,
       params.sort,
       params.page,
       params.pageSize,
@@ -407,6 +413,20 @@ export default function ItemsPage() {
 
   const { data, pageInfo, isLoading, isError, shouldRestoreCache, refetch, persistPageData } =
     useItemsPageData(location, urlParams, effectiveSearch);
+
+  const refreshAfterEdit = async () => {
+    try {
+      const result = await refetch();
+      if (result.success && result.data) {
+        const lastPage = Math.max(result.data.pages ?? 1, 1);
+        if (urlParams.page > lastPage) {
+          navigate({ pathname: '/items', search: buildItemsSearch({ ...urlParams, page: lastPage }) }, { replace: true });
+        }
+      }
+    } catch {
+      toast.error(t('toast.operationFailed'));
+    }
+  };
 
   // Remember the last resolved title so re-reads (pagination/filter changes,
   // which briefly clear pageInfo) keep showing it instead of flashing back to
@@ -507,6 +527,8 @@ export default function ItemsPage() {
       matchMode: null,
       dateFrom: null,
       dateTo: null,
+      favi: null,
+      primary: null,
     });
   };
 
@@ -695,37 +717,61 @@ export default function ItemsPage() {
                   </Select>
                 </div>
               </div>
-              <div className="flex justify-end gap-2 pt-3 border-t border-border/40">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-8 text-xs font-medium"
-                  onClick={resetFilter}
-                >
-                  <RotateCcw className="mr-1.5 size-3.5" />
-                  {t('items.filter.reset')}
-                </Button>
-                <Button
-                  size="sm"
-                  className="h-8 text-xs font-medium"
-                  onClick={() => {
-                    const keyword = (document.getElementById('filter-keyword') as HTMLInputElement)?.value;
-                    const tag = (document.getElementById('filter-tag') as HTMLInputElement)?.value;
-                    const category = (document.getElementById('filter-category') as HTMLInputElement)?.value;
-                    const subcategory = (document.getElementById('filter-subcategory') as HTMLInputElement)?.value;
-                    applyFilter({
-                      keyword: keyword || null,
-                      tag: tag || null,
-                      category: category || null,
-                      subcategory: subcategory || null,
-                      dateFrom: dateFrom || null,
-                      dateTo: dateTo || null,
-                    });
-                  }}
-                >
-                  <Filter className="mr-1.5 size-3.5" />
-                  {t('items.filter.apply')}
-                </Button>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/40 pt-3">
+                <div className="flex h-9 items-center gap-2.5 rounded-lg border border-border/60 bg-background/50 px-3 text-xs shadow-none">
+                  <Switch
+                    id="primary-toggle"
+                    checked={params.primary == null || ['1', 'true', 'yes', 'y'].includes(params.primary.trim().toLowerCase())}
+                    onCheckedChange={(c) => applyFilter({ primary: c ? null : 'false' })}
+                    className="scale-90"
+                  />
+                  <Label htmlFor="primary-toggle" className="cursor-pointer font-medium text-zinc-600 dark:text-zinc-300">
+                    {t('items.primary')}
+                  </Label>
+                </div>
+                <div className="flex h-9 items-center gap-2.5 rounded-lg border border-border/60 bg-background/50 px-3 text-xs shadow-none">
+                  <Switch
+                    id="matched-toggle"
+                    checked={params.matched === 'true'}
+                    onCheckedChange={(c) => applyFilter({ matched: c ? 'true' : null })}
+                    className="scale-90"
+                  />
+                  <Label htmlFor="matched-toggle" className="cursor-pointer font-medium text-zinc-600 dark:text-zinc-300">
+                    {t('items.matched')}
+                  </Label>
+                </div>
+                <div className="ml-auto flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8 text-xs font-medium"
+                    onClick={resetFilter}
+                  >
+                    <RotateCcw className="mr-1.5 size-3.5" />
+                    {t('items.filter.reset')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="h-8 text-xs font-medium"
+                    onClick={() => {
+                      const keyword = (document.getElementById('filter-keyword') as HTMLInputElement)?.value;
+                      const tag = (document.getElementById('filter-tag') as HTMLInputElement)?.value;
+                      const category = (document.getElementById('filter-category') as HTMLInputElement)?.value;
+                      const subcategory = (document.getElementById('filter-subcategory') as HTMLInputElement)?.value;
+                      applyFilter({
+                        keyword: keyword || null,
+                        tag: tag || null,
+                        category: category || null,
+                        subcategory: subcategory || null,
+                        dateFrom: dateFrom || null,
+                        dateTo: dateTo || null,
+                      });
+                    }}
+                  >
+                    <Filter className="mr-1.5 size-3.5" />
+                    {t('items.filter.apply')}
+                  </Button>
+                </div>
               </div>
             </AccordionContent>
           </AccordionItem>
@@ -868,8 +914,8 @@ export default function ItemsPage() {
             onOpenChange={(o) => {
               if (!o) setEditingId(null);
             }}
-            onSaved={() => refetch()}
-            onDeleted={() => refetch()}
+            onSaved={refreshAfterEdit}
+            onDeleted={refreshAfterEdit}
           />
         </Suspense>
       )}

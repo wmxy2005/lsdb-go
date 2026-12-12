@@ -73,13 +73,13 @@ func isInMemory(path string) bool {
 
 // schemaVersion marks the schema/migration state persisted in the SQLite
 // database header via PRAGMA user_version. When a database already reports this
-// version, Migrate skips all schema inspection (AutoMigrate + the FTS/legacy
-// steps) — the single biggest repeated startup cost.
+// version, Migrate skips AutoMigrate and the FTS/legacy steps. Association column
+// checks remain lightweight because the optional match table can be reimported.
 //
 // IMPORTANT: bump this by 1 whenever the models passed to AutoMigrate, the
 // itemsFTSDDL, or ensureLegacyTimestampColumns change — otherwise the new
 // migration will be skipped on databases already stamped with the old version.
-const schemaVersion = 9
+const schemaVersion = 13
 
 func Migrate(db *gorm.DB) error {
 	current, err := userVersion(db)
@@ -87,7 +87,11 @@ func Migrate(db *gorm.DB) error {
 		return err
 	}
 	if current == schemaVersion {
-		return nil // schema already current; skip all migration inspection
+		// The optional match table may have been reimported by an external tool.
+		return normalizeAssociationColumns(db)
+	}
+	if current == 12 {
+		return migrateAssociationSchema(db)
 	}
 	if err := ensureLegacyTimestampColumns(db); err != nil {
 		return err
@@ -111,6 +115,17 @@ func Migrate(db *gorm.DB) error {
 	if err := ensureVisitLogsDailyDedup(db); err != nil {
 		return err
 	}
+	// v11 derives primary status from references instead of storing it on items.
+	hasPrimary, err := hasColumn(db, "items", "isPrimary")
+	if err != nil {
+		return err
+	}
+	if hasPrimary {
+		// Native DROP COLUMN preserves the FTS triggers and existing row IDs.
+		if err := db.Exec(`ALTER TABLE items DROP COLUMN "isPrimary"`).Error; err != nil {
+			return err
+		}
+	}
 	if err := db.AutoMigrate(
 		&model.User{},
 		&model.Item{},
@@ -125,7 +140,45 @@ func Migrate(db *gorm.DB) error {
 	if err := MigrateItemsFTS(db); err != nil {
 		return err
 	}
-	return setUserVersion(db, schemaVersion)
+	return migrateAssociationSchema(db)
+}
+
+// migrateItemsReference creates one direct reference per item. v12 upgrades the
+// former composite primary key, retaining the same minimum reference ID that
+// the item API selected before this uniqueness constraint was introduced.
+func migrateItemsReference(db *gorm.DB) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		const columns = `(
+			item_id INTEGER NOT NULL PRIMARY KEY REFERENCES items(id),
+			reference_id INTEGER NOT NULL REFERENCES items(id)
+		)`
+		if !tx.Migrator().HasTable("items_reference") {
+			if err := tx.Exec("CREATE TABLE items_reference " + columns).Error; err != nil {
+				return err
+			}
+		} else {
+			var primaryColumns []string
+			if err := tx.Raw(`SELECT name FROM pragma_table_info('items_reference') WHERE pk > 0 ORDER BY pk`).Scan(&primaryColumns).Error; err != nil {
+				return err
+			}
+			if len(primaryColumns) != 1 || primaryColumns[0] != "item_id" {
+				if err := tx.Exec("CREATE TABLE items_reference_v13 " + columns).Error; err != nil {
+					return err
+				}
+				if err := tx.Exec(`INSERT INTO items_reference_v13(item_id, reference_id)
+					SELECT item_id, MIN(reference_id) FROM items_reference GROUP BY item_id`).Error; err != nil {
+					return err
+				}
+				if err := tx.Exec("DROP TABLE items_reference").Error; err != nil {
+					return err
+				}
+				if err := tx.Exec("ALTER TABLE items_reference_v13 RENAME TO items_reference").Error; err != nil {
+					return err
+				}
+			}
+		}
+		return tx.Exec(`CREATE INDEX IF NOT EXISTS idx_items_reference_reference_id ON items_reference(reference_id)`).Error
+	})
 }
 
 // userVersion reads the SQLite PRAGMA user_version (0 on a database that has

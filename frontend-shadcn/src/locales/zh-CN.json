@@ -210,12 +210,16 @@
   },
   "items": {
     "addNew": "新建档案",
+    "matched": "已关联",
+    "primary": "主项目",
+    "localFolderMatched": "已关联本地文件夹",
     "filter": {
       "resourceCategory": "资源分类",
       "allCategories": "全部分类",
       "sortBy": "排序方式",
       "myFavorites": "我的收藏",
       "favoritesOnly": "仅看收藏",
+      "localFolders": "本地文件夹",
       "displayType": "展现类型",
       "advancedOptions": "高级筛选选项",
       "keyword": "关键词",
@@ -509,6 +513,19 @@
     }
   },
   "edit": {
+    "reference": {
+      "label": "关联项目（reference_id）",
+      "placeholder": "搜索并选择关联项目",
+      "searchPlaceholder": "输入项目名称或 ID",
+      "clear": "解除关联",
+      "hint": "未选择表示主项目；选择或解除关联后，点击保存生效。",
+      "empty": "未找到匹配的项目",
+      "loadMore": "加载更多",
+      "searchFailed": "项目搜索失败，请重试。",
+      "notFound": "关联项目不存在或已被删除，请重新选择。",
+      "selfTarget": "不能选择当前项目作为关联项目。",
+      "invalid": "请选择有效的项目 ID，或清空以解除关联。"
+    },
     "sheet": {
       "titleNew": "新建档案",
       "titleEdit": "编辑档案",

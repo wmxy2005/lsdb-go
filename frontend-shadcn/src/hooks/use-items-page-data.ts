@@ -151,15 +151,19 @@ export function useItemsPageData(
 
   const refetch = useCallback(async () => {
     setIsLoading(true);
-    const res = await queryItemList({
-      ...itemsParamsToApiParams(urlParams),
-      noTrack: '1',
-    });
-    setData(res);
-    if (res.success) {
-      saveItemsPageCache(location.key, res, routerSearch);
+    try {
+      const res = await queryItemList({
+        ...itemsParamsToApiParams(urlParams),
+        noTrack: '1',
+      });
+      setData(res);
+      if (res.success) {
+        saveItemsPageCache(location.key, res, routerSearch);
+      }
+      return res;
+    } finally {
+      setIsLoading(false);
     }
-    setIsLoading(false);
   }, [location.key, routerSearch, urlParams]);
 
   const persistPageData = useCallback(

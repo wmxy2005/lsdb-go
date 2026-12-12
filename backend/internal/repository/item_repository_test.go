@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -82,13 +83,80 @@ func ids(items []model.Item) []int64 {
 	return out
 }
 
+func TestItemsWithoutReferenceTableArePrimary(t *testing.T) {
+	db := openItemTestDB(t)
+	sqlDB, _ := db.DB()
+	defer sqlDB.Close()
+	repo := NewItemRepository(db)
+	res, err := repo.List(model.ItemQuery{Primary: true, Page: 1, PageSize: 20})
+	if err != nil || res.Total != 3 || len(res.Items) != 3 {
+		t.Fatalf("list without references: result=%+v err=%v", res, err)
+	}
+	for _, item := range res.Items {
+		if item.IsPrimary != 1 || item.PrimaryID != item.ID {
+			t.Fatalf("item %d isPrimary=%d primaryId=%d, want 1/%d", item.ID, item.IsPrimary, item.PrimaryID, item.ID)
+		}
+	}
+	item, err := repo.Get("1", 0)
+	if err != nil || item.IsPrimary != 1 || item.PrimaryID != 1 {
+		t.Fatalf("detail without references: item=%+v err=%v", item, err)
+	}
+}
+
+func TestPrimaryIDUsesMinimumDirectReferenceAndHandlesSelfReferences(t *testing.T) {
+	db := openItemTestDB(t)
+	sqlDB, _ := db.DB()
+	defer sqlDB.Close()
+	for _, stmt := range []string{
+		`CREATE TABLE items_reference (
+			item_id INTEGER NOT NULL REFERENCES items(id), reference_id INTEGER NOT NULL REFERENCES items(id),
+			PRIMARY KEY(item_id,reference_id)
+		)`,
+		`INSERT INTO items_reference VALUES (1,3),(1,2),(2,3),(3,3)`,
+	} {
+		if err := db.Exec(stmt).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo := NewItemRepository(db)
+	res, err := repo.List(model.ItemQuery{Page: 1, PageSize: 20, Sort: "idAsc"})
+	if err != nil || res.Total != 3 || !slices.Equal(ids(res.Items), []int64{1, 2, 3}) {
+		t.Fatalf("multiple references changed list counts: result=%+v err=%v", res, err)
+	}
+	wantIDs := map[int64]int64{1: 2, 2: 3, 3: 3}
+	for _, item := range res.Items {
+		if item.IsPrimary != 0 || item.PrimaryID != wantIDs[item.ID] {
+			t.Fatalf("item %d isPrimary=%d primaryId=%d, want 0/%d", item.ID, item.IsPrimary, item.PrimaryID, wantIDs[item.ID])
+		}
+	}
+	item, err := repo.Get("1", 0)
+	if err != nil || item.IsPrimary != 0 || item.PrimaryID != 2 {
+		t.Fatalf("detail should return the minimum direct reference: item=%+v err=%v", item, err)
+	}
+	res, err = repo.List(model.ItemQuery{Primary: true, Page: 1, PageSize: 20})
+	if err != nil || res.Total != 0 || len(res.Items) != 0 {
+		t.Fatalf("self-reference must also be excluded: result=%+v err=%v", res, err)
+	}
+	if err := repo.Delete("3"); err != nil {
+		t.Fatal(err)
+	}
+	res, err = repo.List(model.ItemQuery{Primary: true, Page: 1, PageSize: 20})
+	if err != nil || res.Total != 1 || len(res.Items) != 1 || res.Items[0].ID != 2 || res.Items[0].PrimaryID != 2 {
+		t.Fatalf("deleting the final reference should restore item 2: result=%+v err=%v", res, err)
+	}
+	item, err = repo.Get("1", 0)
+	if err != nil || item.IsPrimary != 0 || item.PrimaryID != 2 {
+		t.Fatalf("remaining direct reference changed: item=%+v err=%v", item, err)
+	}
+}
+
 func TestFiltersDefaultMatchModeUsesAnd(t *testing.T) {
 	db := openItemTestDB(t)
 	q := model.ItemQuery{
-		Category:  []string{"4k"},
-		Tag:       []string{"4k"},
-		Page:      1,
-		PageSize:  10,
+		Category: []string{"4k"},
+		Tag:      []string{"4k"},
+		Page:     1,
+		PageSize: 10,
 	}
 	items := query(t, db, q)
 	// Category=4k AND tag=;4k;% → only id=1
@@ -118,12 +186,12 @@ func TestFiltersOrMatchModeUsesOr(t *testing.T) {
 func TestFiltersScalarsStayAnd(t *testing.T) {
 	db := openItemTestDB(t)
 	q := model.ItemQuery{
-		Base:     "wall",
-		Category: []string{"4k"},
-		Keyword:  []string{"sky"},
+		Base:      "wall",
+		Category:  []string{"4k"},
+		Keyword:   []string{"sky"},
 		MatchMode: "or",
-		Page:     1,
-		PageSize: 10,
+		Page:      1,
+		PageSize:  10,
 	}
 	items := query(t, db, q)
 	// base=wall AND (category=4k OR name/title/content LIKE %sky%)

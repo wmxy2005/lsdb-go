@@ -1,6 +1,7 @@
 import type { ItemInfo } from '@/api/types';
 import { faviItem } from '@/api/items';
 import { getBaseLabel, getDisplayTags, getTagName } from '@/components/item-display-utils';
+import { LocalFolderMatchBadge } from '@/components/LocalFolderMatchBadge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -175,6 +176,7 @@ function ItemListRowComponent({
                   )}
                 </span>
               )}
+              <LocalFolderMatchBadge isMatched={item.isMatched} compact className="text-[11px]" />
               {wideTags.length > 0 && (
                 <div className="hidden min-w-0 flex-wrap items-center gap-1.5 md:flex">{renderTags(wideTags)}</div>
               )}

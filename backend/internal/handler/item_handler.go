@@ -60,6 +60,14 @@ func (h *ItemHandler) trackVisit(c *gin.Context) bool {
 func (h *ItemHandler) Create(c *gin.Context) {
 	var req model.ItemWrite
 	if err := c.ShouldBindJSON(&req); err != nil {
+		if errors.Is(err, model.ErrLegacyReferenceID) {
+			response.Fail(c, http.StatusBadRequest, 400, model.ErrLegacyReferenceID.Error())
+			return
+		}
+		if errors.Is(err, model.ErrInvalidReferenceID) {
+			response.Fail(c, http.StatusBadRequest, 400, model.ErrInvalidReferenceID.Error())
+			return
+		}
 		response.Fail(c, http.StatusBadRequest, 400, "invalid request")
 		return
 	}
@@ -74,6 +82,14 @@ func (h *ItemHandler) Create(c *gin.Context) {
 func (h *ItemHandler) Update(c *gin.Context) {
 	var req model.ItemWrite
 	if err := c.ShouldBindJSON(&req); err != nil {
+		if errors.Is(err, model.ErrLegacyReferenceID) {
+			response.Fail(c, http.StatusBadRequest, 400, model.ErrLegacyReferenceID.Error())
+			return
+		}
+		if errors.Is(err, model.ErrInvalidReferenceID) {
+			response.Fail(c, http.StatusBadRequest, 400, model.ErrInvalidReferenceID.Error())
+			return
+		}
 		response.Fail(c, http.StatusBadRequest, 400, "invalid request")
 		return
 	}
@@ -141,6 +157,8 @@ func itemQuery(c *gin.Context) model.ItemQuery {
 		DateTo:      c.Query("dateTo"),
 		MatchMode:   c.Query("matchMode"),
 		Favi:        parseBool(c.Query("favi")),
+		Matched:     parseBool(c.Query("matched")),
+		Primary:     parseBool(c.DefaultQuery("primary", "true")),
 		Type:        c.Query("type"),
 		Sort:        c.Query("sort"),
 		Page:        positiveInt(page, 1),

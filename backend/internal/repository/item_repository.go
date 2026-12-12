@@ -1,7 +1,9 @@
 package repository
 
 import (
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -13,15 +15,26 @@ import (
 
 type ItemRepository struct{ db *gorm.DB }
 
+var ErrReferenceItemNotFound = errors.New("reference item not found")
+var ErrReferenceSelfTarget = errors.New("cannot reference the current item")
+
 func NewItemRepository(db *gorm.DB) *ItemRepository { return &ItemRepository{db: db} }
 
 func (r *ItemRepository) List(q model.ItemQuery) (model.ItemListResult, error) {
+	matchExpression := r.matchExpression()
+	primaryExpression, primaryIDExpression := r.primaryExpressions()
 	tx := r.db.Table("items AS a").
 		Joins("LEFT JOIN itemfavi AS b ON a.id = b.item_id AND b.user_id = ? AND b.expired = 0", q.UserID).
 		Where("a.id > 0")
 	tx = applyFilters(r.db, tx, q)
 	if q.Favi {
 		tx = tx.Where("b.id IS NOT NULL")
+	}
+	if q.Matched {
+		tx = tx.Where(matchExpression + " = 1")
+	}
+	if q.Primary {
+		tx = tx.Where(primaryExpression + " = 1")
 	}
 
 	var total int64
@@ -31,7 +44,7 @@ func (r *ItemRepository) List(q model.ItemQuery) (model.ItemListResult, error) {
 
 	offset := (q.Page - 1) * q.PageSize
 	var items []model.Item
-	err := tx.Select("a.*, b.id AS favi").
+	err := tx.Select(itemSelect(matchExpression, primaryExpression, primaryIDExpression)).
 		Order(sortClause(q.Sort, q.Favi)).
 		Limit(q.PageSize).
 		Offset(offset).
@@ -43,10 +56,11 @@ func (r *ItemRepository) List(q model.ItemQuery) (model.ItemListResult, error) {
 }
 
 func (r *ItemRepository) Get(id string, userID int64) (model.Item, error) {
+	primaryExpression, primaryIDExpression := r.primaryExpressions()
 	var item model.Item
 	err := r.db.Table("items AS a").
 		Joins("LEFT JOIN itemfavi AS b ON a.id = b.item_id AND b.user_id = ? AND b.expired = 0", userID).
-		Select("a.*, b.id AS favi").
+		Select(itemSelect(r.matchExpression(), primaryExpression, primaryIDExpression)).
 		Where("a.id = ?", id).
 		Scan(&item).Error
 	if err != nil {
@@ -56,6 +70,26 @@ func (r *ItemRepository) Get(id string, userID int64) (model.Item, error) {
 		return model.Item{}, gorm.ErrRecordNotFound
 	}
 	return item, nil
+}
+
+func (r *ItemRepository) matchExpression() string {
+	// Older and fresh databases may not have the externally populated match table.
+	if r.db.Migrator().HasTable("items_match") {
+		return "EXISTS (SELECT 1 FROM items_match AS m WHERE m.item_id = a.id)"
+	}
+	return "0"
+}
+
+func (r *ItemRepository) primaryExpressions() (string, string) {
+	if r.db.Migrator().HasTable("items_reference") {
+		return "NOT EXISTS (SELECT 1 FROM items_reference AS ref WHERE ref.item_id = a.id)",
+			"COALESCE((SELECT MIN(ref.reference_id) FROM items_reference AS ref WHERE ref.item_id = a.id), a.id)"
+	}
+	return "1", "a.id"
+}
+
+func itemSelect(matchExpression, primaryExpression, primaryIDExpression string) string {
+	return "a.*, b.id AS favi, " + matchExpression + " AS is_matched, " + primaryExpression + " AS is_primary, " + primaryIDExpression + " AS primary_id"
 }
 
 func (r *ItemRepository) Create(req model.ItemWrite) (int64, error) {
@@ -80,16 +114,30 @@ func (r *ItemRepository) Create(req model.ItemWrite) (int64, error) {
 		"images":      strOrEmpty(req.ImagesValue()),
 		"type":        req.Type,
 	}
-	result := r.db.Table("items").Create(fields)
-	if result.Error != nil {
-		return 0, result.Error
-	}
 	var id int64
-	r.db.Table("items").Order("id DESC").Limit(1).Pluck("id", &id)
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Table("items").Create(fields).Error; err != nil {
+			return err
+		}
+		if err := tx.Raw("SELECT last_insert_rowid()").Scan(&id).Error; err != nil {
+			return err
+		}
+		if err := validateReference(tx, req.ReferenceID, id); err != nil {
+			return err
+		}
+		return writeReference(tx, id, req.ReferenceID)
+	})
+	if err != nil {
+		return 0, err
+	}
 	return id, nil
 }
 
 func (r *ItemRepository) Update(id string, req model.ItemWrite) error {
+	itemID, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		return gorm.ErrRecordNotFound
+	}
 	tag := req.TagValue()
 	tag2 := req.Tag2Value()
 	tag3 := req.Tag3Value()
@@ -118,16 +166,68 @@ func (r *ItemRepository) Update(id string, req model.ItemWrite) error {
 	addField("content", derefStr(req.Content), req.Content != nil)
 	addField("images", strOrEmpty(images), images != nil)
 	addField("type", req.Type, req.Type != nil)
-	if len(fields) == 1 {
+	if len(fields) == 1 && !req.ReferenceID.Present {
 		return gorm.ErrRecordNotFound
 	}
-	return r.db.Table("items").Where("id = ?", id).Updates(fields).Error
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := validateReference(tx, req.ReferenceID, itemID); err != nil {
+			return err
+		}
+		result := tx.Table("items").Where("id = ?", id).Updates(fields)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return gorm.ErrRecordNotFound
+		}
+		return writeReference(tx, id, req.ReferenceID)
+	})
+}
+
+func (r *ItemRepository) ValidateReference(reference model.ReferenceField, itemID int64) error {
+	return validateReference(r.db, reference, itemID)
+}
+
+func validateReference(db *gorm.DB, reference model.ReferenceField, itemID int64) error {
+	if !reference.Present || reference.Value == nil {
+		return nil
+	}
+	if *reference.Value <= 0 {
+		return model.ErrInvalidReferenceID
+	}
+	if *reference.Value == itemID {
+		return ErrReferenceSelfTarget
+	}
+	var exists bool
+	if err := db.Raw("SELECT EXISTS (SELECT 1 FROM items WHERE id = ?)", *reference.Value).Scan(&exists).Error; err != nil {
+		return err
+	}
+	if !exists {
+		return ErrReferenceItemNotFound
+	}
+	return nil
+}
+
+func writeReference(db *gorm.DB, itemID any, reference model.ReferenceField) error {
+	if !reference.Present {
+		return nil
+	}
+	if reference.Value == nil {
+		return db.Exec("DELETE FROM items_reference WHERE item_id = ?", itemID).Error
+	}
+	return db.Exec(`INSERT INTO items_reference(item_id,reference_id) VALUES (?,?)
+		ON CONFLICT(item_id) DO UPDATE SET reference_id=excluded.reference_id`, itemID, *reference.Value).Error
 }
 
 // Delete removes the item row (the items_ad trigger keeps the FTS index in sync)
 // and any favorite rows referencing it.
 func (r *ItemRepository) Delete(id string) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
+		if tx.Migrator().HasTable("items_reference") {
+			if err := tx.Exec("DELETE FROM items_reference WHERE item_id = ? OR reference_id = ?", id, id).Error; err != nil {
+				return err
+			}
+		}
 		if err := tx.Exec("DELETE FROM itemfavi WHERE item_id = ?", id).Error; err != nil {
 			return err
 		}

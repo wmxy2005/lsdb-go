@@ -11,6 +11,9 @@ const BACKEND_ERROR_KEYS: Record<string, string> = {
   'item name is required': 'edit.rename.nameRequired',
   'item source folder does not exist': 'edit.rename.sourceMissing',
   'item target folder already exists': 'edit.rename.targetExists',
+  'reference item not found': 'edit.reference.notFound',
+  'cannot reference the current item': 'edit.reference.selfTarget',
+  'reference_id must be a positive integer or null': 'edit.reference.invalid',
   'api unreachable': 'toast.apiUnreachable',
 };
 

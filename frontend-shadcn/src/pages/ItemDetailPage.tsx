@@ -5,6 +5,7 @@ import { CONFIG } from "@/constants";
 import { ConsoleDialog } from "@/components/ConsoleDialog";
 import { EditItemSheet } from "@/components/EditItemSheet";
 import { MasonryGallery } from "@/components/MasonryGallery";
+import { LocalFolderMatchBadge } from "@/components/LocalFolderMatchBadge";
 import { PageActionButton, PageActions } from "@/components/common/PageActions";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Badge } from "@/components/ui/badge";
@@ -396,7 +397,7 @@ export default function ItemDetailPage() {
             {item.title}
           </h1>
         )}
-        {(item.date || updatedAt || item.extra) && (
+        {(item.date || updatedAt || item.extra || item.isMatched === true) && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted-foreground font-medium">
             {item.date && (
               <span className="flex items-center gap-1.5">
@@ -421,6 +422,7 @@ export default function ItemDetailPage() {
                 {item.extra}
               </Badge>
             )}
+            <LocalFolderMatchBadge isMatched={item.isMatched} />
           </div>
         )}
       </div>

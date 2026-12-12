@@ -16,6 +16,9 @@ func TestMapErrorItemRenameSentinels(t *testing.T) {
 		{service.ErrItemRenameInvalidName, http.StatusBadRequest, "item name is required"},
 		{service.ErrItemRenameSourceMissing, http.StatusConflict, "item source folder does not exist"},
 		{service.ErrItemRenameTargetExists, http.StatusConflict, "item target folder already exists"},
+		{service.ErrReferenceItemNotFound, http.StatusBadRequest, "reference item not found"},
+		{service.ErrReferenceSelfTarget, http.StatusBadRequest, "cannot reference the current item"},
+		{service.ErrInvalidReferenceID, http.StatusBadRequest, "reference_id must be a positive integer or null"},
 	}
 	for _, tc := range cases {
 		status, _, msg := mapError(tc.err)

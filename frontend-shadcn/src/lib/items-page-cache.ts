@@ -1,6 +1,6 @@
 import type { ApiResult, PageInfo } from '@/api/types';
 
-const PAGE_PREFIX = 'lsdb-items-page:';
+const PAGE_PREFIX = 'lsdb-items-page:v4:';
 const SCROLL_PREFIX = 'lsdb-items-scroll:';
 const SEARCH_PREFIX = 'lsdb-items-search:';
 const SORT_PREF_KEY = 'lsdb-items-sort';
@@ -23,6 +23,8 @@ export type ItemsUrlParams = {
   base: string | null;
   type: string | null;
   favi: string | null;
+  matched: string | null;
+  primary: string | null;
   sort: string | null;
   page: number;
   pageSize: number;
@@ -129,6 +131,8 @@ export function parseItemsParamsFromSearch(search: string): ItemsUrlParams {
     base: sp.get('base'),
     type: sp.get('type'),
     favi: sp.get('favi'),
+    matched: sp.get('matched'),
+    primary: sp.get('primary'),
     sort: normalizeItemsSort(sp.get('sort')),
     page: Number.isFinite(page) && page > 0 ? page : 1,
     pageSize: Number.isFinite(pageSize) && pageSize > 0 ? pageSize : 20,
@@ -148,6 +152,8 @@ export function buildItemsSearch(params: ItemsUrlParams): string {
     ['base', params.base],
     ['type', params.type],
     ['favi', params.favi],
+    ['matched', params.matched],
+    ['primary', params.primary],
     ['sort', normalizeItemsSort(params.sort)],
   ];
   for (const [key, value] of fields) {
@@ -183,6 +189,8 @@ export function itemsParamsToApiParams(params: ItemsUrlParams) {
     base: params.base ?? undefined,
     type: params.type ?? undefined,
     favi: params.favi ?? undefined,
+    matched: params.matched ?? undefined,
+    primary: params.primary ?? 'true',
     sort: normalizeItemsSort(params.sort) ?? undefined,
     page: String(params.page),
     pageSize: String(params.pageSize),

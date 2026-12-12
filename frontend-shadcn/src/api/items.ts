@@ -9,9 +9,10 @@ export async function queryItemList(params: ItemSearchParams) {
   });
 }
 
-export async function queryItem(itemId: number) {
+export async function queryItem(itemId: number, params?: { noTrack?: string }) {
   return apiRequest<ApiResult<ItemInfo>>(`${CONFIG.apiUrl}${CONFIG.detailUrl}${itemId}`, {
     method: 'GET',
+    params,
   });
 }
 
@@ -25,7 +26,7 @@ export async function newItem(data: Record<string, unknown>) {
 }
 
 export async function updateItem(itemId: number, data: Record<string, unknown>) {
-  return apiRequest<ApiResult<string>>(`${CONFIG.apiUrl}${CONFIG.detailUrl}${itemId}`, {
+  return apiRequest<ApiResult<ItemInfo>>(`${CONFIG.apiUrl}${CONFIG.detailUrl}${itemId}`, {
     method: 'PUT',
     data,
   });

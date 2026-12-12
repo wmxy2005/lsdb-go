@@ -34,6 +34,10 @@ export interface ItemInfo {
   imgList2?: ImageInfo[];
   fileList?: FileListItem[];
   isFavi?: boolean;
+  isMatched?: boolean;
+  isPrimary?: number;
+  primaryId?: number;
+  reference_id?: number | null;
   avatar?: string;
   avatarColor?: string;
   avatarSrc?: string;
@@ -104,6 +108,8 @@ export interface PageInfo {
   dateTo?: string;
   matchMode?: string;
   favi?: boolean;
+  matched?: boolean;
+  primary?: boolean;
   type?: string;
   sort?: string;
   page?: number;
@@ -135,6 +141,8 @@ export type ItemSearchParams = {
   base?: string;
   type?: string;
   favi?: string;
+  matched?: string;
+  primary?: string;
   sort?: string;
   page?: string;
   pageSize?: string;

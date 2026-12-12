@@ -210,12 +210,16 @@
   },
   "items": {
     "addNew": "New archive",
+    "matched": "Linked",
+    "primary": "Primary items",
+    "localFolderMatched": "Local folder linked",
     "filter": {
       "resourceCategory": "Resource Category",
       "allCategories": "All categories",
       "sortBy": "Sort by",
       "myFavorites": "My Favorites",
       "favoritesOnly": "Favorites only",
+      "localFolders": "Local folders",
       "displayType": "Display type",
       "advancedOptions": "Advanced filters",
       "keyword": "Keyword",
@@ -509,6 +513,19 @@
     }
   },
   "edit": {
+    "reference": {
+      "label": "Reference item (reference_id)",
+      "placeholder": "Search and select a reference item",
+      "searchPlaceholder": "Enter an item name or ID",
+      "clear": "Remove reference",
+      "hint": "No selection makes this a primary item. Save to apply changes.",
+      "empty": "No matching items found",
+      "loadMore": "Load more",
+      "searchFailed": "Item search failed. Please try again.",
+      "notFound": "The reference item no longer exists. Please select another item.",
+      "selfTarget": "The current item cannot be selected as its own reference.",
+      "invalid": "Select a valid item ID, or clear the selection to remove the reference."
+    },
     "sheet": {
       "titleNew": "New archive",
       "titleEdit": "Edit archive",

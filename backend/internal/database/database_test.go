@@ -27,7 +27,7 @@ func TestMigrateCreatesAllTablesOnEmptyDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := db.Migrator()
-	for _, table := range []string{"user", "items", "role", "itemfavi"} {
+	for _, table := range []string{"user", "items", "role", "itemfavi", "items_reference"} {
 		if !m.HasTable(table) {
 			t.Fatalf("expected table %q to exist", table)
 		}
@@ -90,6 +90,51 @@ func TestMigrateCreatesTimestampColumnDefaults(t *testing.T) {
 	assertTimestampGenerated(t, db, "itemfavi", "updated_at", "user_id = 1 AND item_id = 1")
 }
 
+func TestMigrateDerivesIsPrimaryFromReferences(t *testing.T) {
+	db, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	for _, column := range []string{"isPrimary", "is_primary", "primaryId", "primary_id"} {
+		if db.Migrator().HasColumn("items", column) {
+			t.Fatalf("computed field %s must not be persisted as an items column", column)
+		}
+	}
+	if err := db.Exec(`INSERT INTO items(id, name) VALUES (1, 'default')`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`INSERT INTO items(id, name) VALUES (2, 'secondary')`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`INSERT INTO items_reference(item_id, reference_id) VALUES (1, 2)`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	repo := repository.NewItemRepository(db)
+	for id, want := range map[string]int64{"1": 0, "2": 1} {
+		item, err := repo.Get(id, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if item.IsPrimary != want {
+			t.Fatalf("item %s isPrimary = %v, want %v", id, item.IsPrimary, want)
+		}
+		if item.PrimaryID != 2 {
+			t.Fatalf("item %s primaryId = %d, want 2", id, item.PrimaryID)
+		}
+	}
+}
+
 func assertTimestampDefault(t *testing.T, db *gorm.DB, table string, column string) {
 	t.Helper()
 	var defaultValue sql.NullString
@@ -102,6 +147,56 @@ func assertTimestampDefault(t *testing.T, db *gorm.DB, table string, column stri
 	}
 	if strings.Contains(defaultValue.String, `"`) {
 		t.Fatalf("%s.%s default = %q, want unquoted CURRENT_TIMESTAMP expression", table, column, defaultValue.String)
+	}
+}
+
+func TestMigrateDropsLegacyPrimaryColumnAndPreservesReferencesAndFTS(t *testing.T) {
+	db, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, _ := db.DB()
+	defer sqlDB.Close()
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`ALTER TABLE items ADD COLUMN isPrimary BOOLEAN DEFAULT 1`,
+		`INSERT INTO items(id,name,isPrimary) VALUES (1,'legacy primary',0),(2,'legacy reference',1)`,
+		`INSERT INTO items_reference(item_id,reference_id) VALUES (1,2)`,
+		`PRAGMA user_version = 10`,
+	} {
+		if err := db.Exec(stmt).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		if err := Migrate(db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if db.Migrator().HasColumn("items", "isPrimary") {
+		t.Fatal("legacy isPrimary column was not removed")
+	}
+	repo := repository.NewItemRepository(db)
+	for id, want := range map[string]int64{"1": 0, "2": 1} {
+		item, err := repo.Get(id, 0)
+		if err != nil || item.IsPrimary != want || item.PrimaryID != 2 {
+			t.Fatalf("item %s: isPrimary=%d primaryId=%d, err=%v, want %d/2", id, item.IsPrimary, item.PrimaryID, err, want)
+		}
+	}
+	for _, stmt := range []string{
+		`UPDATE items SET name='updated searchable' WHERE id=1`,
+		`INSERT INTO items(id,name) VALUES (3,'inserted searchable')`,
+		`DELETE FROM items WHERE id=3`,
+	} {
+		if err := db.Exec(stmt).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := repo.List(model.ItemQuery{Keyword: []string{"searchable"}, Page: 1, PageSize: 20})
+	if err != nil || res.Total != 1 || len(res.Items) != 1 || res.Items[0].ID != 1 {
+		t.Fatalf("FTS after migration: result=%+v err=%v", res, err)
 	}
 }
 
@@ -173,6 +268,9 @@ func TestMigrateAddsTimestampColumnsToLegacyTables(t *testing.T) {
 	}
 
 	// Regression: used to fail with "Cannot add a column with non-constant default".
+	if err := setUserVersion(db, 9); err != nil {
+		t.Fatal(err)
+	}
 	if err := Migrate(db); err != nil {
 		t.Fatalf("Migrate over legacy schema: %v", err)
 	}
@@ -201,6 +299,16 @@ func TestMigrateAddsTimestampColumnsToLegacyTables(t *testing.T) {
 	}
 	if name != "n" {
 		t.Fatalf("legacy item row lost after migration: name = %q", name)
+	}
+	item, err := repository.NewItemRepository(db).Get("7", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item.IsPrimary != 1 {
+		t.Fatalf("legacy item isPrimary = %d, want 1", item.IsPrimary)
+	}
+	if version, err := userVersion(db); err != nil || version != schemaVersion {
+		t.Fatalf("schema version = %d, err = %v, want %d", version, err, schemaVersion)
 	}
 }
 

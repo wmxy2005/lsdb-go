@@ -13,6 +13,7 @@ import { EditMediaSection } from "@/components/edit/EditMediaSection";
 import { EditResourceList } from "@/components/edit/EditResourceList";
 import type { FileOption } from "@/components/edit/EditResourceList";
 import { EditSection } from "@/components/edit/EditSection";
+import { ReferenceItemPicker } from "@/components/edit/ReferenceItemPicker";
 import { EditTagInput } from "@/components/EditTagInput";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -149,6 +150,7 @@ export function EditItemSheet({
   const [title, setTitle] = useState("");
   const [date, setDate] = useState("");
   const [content, setContent] = useState("");
+  const [referenceId, setReferenceId] = useState<number | null>(null);
   const [base, setBase] = useState("");
   const [category, setCategory] = useState("");
   const [subcategory, setSubcategory] = useState("");
@@ -168,6 +170,10 @@ export function EditItemSheet({
   const [videoPreview, setVideoPreview] = useState<VideoPreviewState>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (open && isNew) setReferenceId(null);
+  }, [open, isNew, itemId]);
 
   useEffect(() => {
     if (!open) {
@@ -210,6 +216,7 @@ export function EditItemSheet({
     setTitle(item?.title ?? "");
     setDate(String(item?.date ?? "").slice(0, 10));
     setContent(item?.content ?? "");
+    setReferenceId(item?.reference_id ?? null);
     setBase(item?.base ?? "");
     setCategory(item?.category ?? "");
     setSubcategory(item?.subcategory ?? "");
@@ -292,45 +299,43 @@ export function EditItemSheet({
       images: imgList,
     };
     if (shouldSubmitName) payload.name = trimmedName;
+    if (isNew || referenceId !== (item?.reference_id ?? null)) payload.reference_id = referenceId;
     return payload;
   };
 
   const handleSave = async () => {
+    if (!isNew && !item) return;
     if (!isNew && nameEditEnabled && trimmedName === "") {
       toast.error(t("edit.rename.nameRequired"));
       return;
     }
     setSaving(true);
     const payload = buildPayload();
-    if (isNew) {
-      const res = await newItem(payload);
+    try {
+      const res = isNew ? await newItem(payload) : await updateItem(activeItemId, payload);
       if (res.success) {
         toast.success(t("toast.saveSuccess"));
-        onSaved?.();
         const created = res.data;
         const newId = created?.id ?? 0;
         if (created && newId > 0) {
-          // Keep the sheet open and switch into edit mode on the just-created
-          // item so the user can continue editing and upload resources to it.
           queryClient.setQueryData(["item-edit", newId], res);
+          queryClient.setQueryData(["item", newId], res);
+        }
+        if (isNew && newId > 0) {
+          // Keep the sheet open for continued editing and resource uploads.
           setActiveItemId(newId);
         } else {
           onOpenChange(false);
         }
-      } else {
-        toast.error(apiErrorMessage(t, res.message, "toast.saveFailed"));
-      }
-    } else {
-      const res = await updateItem(activeItemId, payload);
-      if (res.success) {
-        toast.success(t("toast.saveSuccess"));
-        onOpenChange(false);
         onSaved?.();
       } else {
         toast.error(apiErrorMessage(t, res.message, "toast.saveFailed"));
       }
+    } catch (error) {
+      toast.error(apiErrorMessage(t, error instanceof Error ? error.message : undefined, "toast.saveFailed"));
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   };
 
   const handleDelete = async () => {
@@ -646,6 +651,20 @@ export function EditItemSheet({
                         clearLabel={t("items.filter.dateClear")}
                       />
                     </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="edit-reference-id" className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                      {t("edit.reference.label")}
+                    </Label>
+                    <ReferenceItemPicker
+                      id="edit-reference-id"
+                      value={referenceId}
+                      currentItemId={activeItemId}
+                      onValueChange={setReferenceId}
+                      active={open}
+                      disabled={saving || deleting}
+                    />
+                    <p className="text-[11px] leading-relaxed text-muted-foreground">{t("edit.reference.hint")}</p>
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">

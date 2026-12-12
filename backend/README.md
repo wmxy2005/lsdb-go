@@ -10,6 +10,15 @@ go run ./cmd/server
 
 Default local address: `http://localhost:8080`.
 
+Startup migrations create `items_reference` with `item_id` as its sole primary
+key and an index on `reference_id`. Existing composite-key tables are upgraded
+in a transaction, retaining the minimum `reference_id` for each `item_id`. Both
+columns reference `items.id`; multiple items may share the same `reference_id`.
+Schema v13 renames association columns to snake_case and normalizes indexes.
+`items_match` uses `item_id` and `is_primary`; absent match tables remain optional.
+The item API accepts and returns `reference_id`; old `referenceId` requests return
+400 instead of being silently ignored. Frontend and backend must be updated together.
+
 For LAN access, keep `LSDB_ADDR=:8080` and open `http://<this-machine-LAN-IP>:8080` from another device, for example `http://192.168.10.87:8080`. `localhost` always means the device you are using, so other LAN devices cannot use `http://localhost:8080` to reach this server.
 
 ## Environment
@@ -53,6 +62,7 @@ Run from `backend/` so scripts read `backend/.env`. Default database path is `LS
 | `scripts/migrate_test_db.go` | Legacy schema fix: rename camelCase columns, add timestamps, dedupe `itemfavi`, create `idx_itemfavi_user_item` unique index |
 | `scripts/verify_test_db.go` | Print row counts and sample rows from `items` / `itemfavi` |
 | `scripts/smoke_test_db.go` | Smoke test: GORM list + favorite add against the configured DB |
+| `scripts/analyze_is_primary.py` | Read-only cross-base duplicate analysis for `javfree` / `avsox`, with original rows and proposed changes exported to `data/result.db` |
 
 ```powershell
 cd backend
@@ -65,6 +75,135 @@ go run scripts/migrate_test_db.go data/other.db
 ```
 
 SQL reference: `scripts/migrate_test_db.sql`. Backup before migrating production data.
+
+The duplicate analysis uses Python's standard library. Its defaults are resolved
+relative to the script, independently of the working directory or `.env`:
+
+```powershell
+python scripts/analyze_is_primary.py scan
+python scripts/analyze_is_primary.py upgrade
+python scripts/analyze_is_primary.py review --reviews decisions.json
+python scripts/analyze_is_primary.py correct --corrections corrections.json
+python scripts/analyze_is_primary.py refine-title --rejected-references include-aggregators --title-reviews title_reviews.json
+python scripts/analyze_is_primary.py apply-audit --audit-report audit.json
+python scripts/analyze_is_primary.py refine-separators
+python scripts/analyze_is_primary.py prune-confirmed
+python scripts/analyze_is_primary.py sync-confirmed
+python scripts/normalize_association_columns.py
+# Reproduce the latest result from its saved migration input:
+Copy-Item -LiteralPath data/result_before_confirmed_sync_20261211_231630_368189.db -Destination data/result_confirmed_sync_replay.db
+python scripts/analyze_is_primary.py sync-confirmed --output data/result_confirmed_sync_replay.db
+python -m unittest discover -s scripts -p test_analyze_is_primary.py
+```
+
+Use `--source` / `--output` to override the database paths. `scan` preserves an
+existing output and creates a timestamped file. `upgrade` first creates a
+timestamped SQLite backup, then upgrades an existing export in one transaction;
+running it again leaves the upgraded export unchanged.
+
+`items` contains all related original target and reference rows, deduplicated by
+ID, including uncertain and rejected candidates. `items_reference(item_id,
+reference_id)` mirrors the retained relationships and uses both columns as its
+primary key, with foreign keys to `items.id`; one item can have several reference
+IDs while unconfirmed. Once a target has a confirmed match, its uncertain and
+rejected alternatives are removed from both tables. A partial unique index
+allows only one confirmed reference per target. `review_items`, `rejected_items`,
+and `reference_items` are read-only views.
+`reference_id` itself is not unique: different target IDs may share the same
+confirmed primary item. Only an identical `(item_id, reference_id)` pair is rejected.
+
+After editing `matches` manually, run `sync-confirmed` to back up the result and
+rebuild `items_reference` from `matches WHERE decision='confirmed'`. This leaves
+all match records and item values unchanged, removes nonconfirmed links, and
+saves `items_reference_policy=confirmed-only`. Later reference refreshes respect
+that policy. The detailed synchronization record is in
+`data/confirmed_links_sync_20261211.md`.
+`matches` records the reference ID, evidence, decision, reason, and
+`proposed_isPrimary=0` for confirmed duplicates. Only confirmed relationships
+identify confirmed primary items; unconfirmed targets keep their candidate
+reference IDs for review. Original
+`isPrimary` values remain unchanged in legacy databases and exports. The server
+schema no longer stores this column; when it is absent, the analysis reads its
+value from `items_reference.item_id` (an item with a reference has value `0`, all
+others have value `1`). The API also returns `primaryId`, the minimum directly
+associated `reference_id`, or the item's own ID when no reference exists.
+`run_metadata` records
+the source fingerprint, Shanghai time, validation, and counts. Semantic reviews
+are JSON arrays of `{target_id, reference_id, decision, reason}` objects, with
+decisions `confirmed`, `uncertain`, or `rejected`. Ordinary reviews do not confirm
+conflicting complete name codes. The script does not apply proposed changes to
+the source database.
+
+If name matching has no reliable confirmed result, title fallback extracts full
+work numbers from `title` and looks them up in reference names within the studio
+identified by the title or category. A studio name followed only by a date, such
+as `carib-030212`, is incomplete rather than a catalog number. `refine-title`
+backs up the export, imports missing original rows, and adds title candidates
+for all unconfirmed source targets. Existing confirmed matches and user
+corrections are preserved. `--title-reviews` uses the same review JSON shape and
+can confirm a mismatched name number when one complete title code, one studio,
+and one reference are supported by review. Multiple codes/references, editions,
+tags, and release dates are retained as evidence; ambiguous cases stay uncertain.
+The evidence records `match_basis=title_code` and any prior candidate judgment.
+Domain suffixes such as `1pondo.tv 02/01up` are excluded from catalog-code
+extraction; an actual code such as `TV-02` remains valid.
+
+Date-based release codes retain their literal separator: `081017_002` and
+`081017-002` are different codes. Item-name lookup also preserves underscores
+and hyphens. A name with the wrong separator can still have an independently
+matching complete title code, which requires title review.
+
+`refine-separators` backs up a legacy export, refreshes its evidence with literal
+date codes, and rejects matches supported only by discarded separator
+differences. Existing confirmations with an exact name or title code survive.
+Original items, candidate links, and previous judgments remain available;
+`evidence.separator_review` stores the prior evidence and the new basis.
+The older saved review/audit files and replay databases use the previous code
+normalization and are historical snapshots. A fresh strict `scan` needs newly
+reviewed decisions for its candidates; use the migration backup to reproduce
+the current result. The detailed update is in `data/separator_match_review_20261211.md`.
+
+`prune-confirmed` backs up an existing result and removes only nonconfirmed
+relationships belonging to targets with a confirmed primary item. It leaves
+unresolved targets, original items, and all confirmed evidence unchanged, then
+refreshes `items_reference`. The same cleanup runs after scan, review, title
+refinement, audit application, corrections, and separator refinement. Deletion
+details and the backup are recorded in `data/confirmed_candidate_prune_20261211.md`.
+
+Rejected candidates do not prevent searching for another reference. With
+`--rejected-references include-aggregators`, only rejected target items may also
+use `javfree` / `avsox` references; the cohort and scope are saved in the export.
+The default remains `external`, and other unconfirmed items keep the external
+reference scope. Prefer a complete matching name, then external sources, then
+avsox over javfree; reverse alias links cannot be confirmed. Alternative links
+remain for unconfirmed targets; confirmed targets retain only their primary
+relationship, so two equivalent records do not become each other's primary item.
+
+Titles without a release code can also produce reviewed `match_basis=title_text`
+candidates when the complete specific series/episode title is contained in the
+target title, the studio agrees, and a performer tag matches. This distinguishes
+No.5 from No.13 instead of matching their common series words. Version or
+unreleased-footage differences remain uncertain.
+
+Authoritative user corrections are separate from heuristic reviews. `correct`
+backs up the export and applies JSON objects containing `target_id`,
+`previous_reference_id`, `reference_id`, `decision: "confirmed"`, and `reason`.
+It replaces the specified candidate, imports any missing complete original
+reference row, and refreshes `items_reference`. The old decision and evidence are
+retained inside the corrected match's evidence. Explicit user corrections may
+override mismatched codes or refer to `javfree` / `avsox` records. When replaying,
+`scan` applies ordinary reviews, adds/reviews title candidates, then applies user
+corrections last. Title review decisions are saved separately so replay retains
+the confirmed matches and authoritative corrections.
+
+`apply-audit` backs up the existing export and applies the full title audit JSON
+and its CSV in one transaction. It checks the source snapshot and saved
+decisions, adds `evidence.title_audit` to existing matches, and imports reviewed
+missing candidates. It preserves confirmed choices, original evidence, and item
+values, and refreshes `items_reference`. A candidate covered by an existing
+confirmed chain stays uncertain so the user's direct reference remains intact.
+For replay, `scan --audit-report` applies audit annotations and reviewed
+candidates after user corrections without changing those corrections.
 
 ## API
 
