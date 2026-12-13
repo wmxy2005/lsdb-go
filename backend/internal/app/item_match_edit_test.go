@@ -88,15 +88,15 @@ func TestItemMatchFolderEditingAndVideoRefresh(t *testing.T) {
 	}
 	assertFolders(request(http.MethodPut, "/api/items/1", `{"matchFolders":[" folder-a ","folder-a","nested\\child","offline"]}`, 200), []string{"folder-a", "nested/child", "offline"}, 1)
 	var newCount int64
-	if err := srv.DB.Raw(`SELECT count(*) FROM items_match WHERE item_id=1 AND files_inside=0`).Scan(&newCount).Error; err != nil || newCount != 3 {
-		t.Fatalf("new records must initialize files_inside to zero: count=%d err=%v", newCount, err)
+	if err := srv.DB.Raw(`SELECT count(*) FROM items_match WHERE item_id=1 AND ((folder='folder-a' AND files_inside=1 AND folder_modified_at IS NOT NULL) OR (folder IN ('nested/child','offline') AND files_inside IS NULL AND folder_modified_at IS NULL))`).Scan(&newCount).Error; err != nil || newCount != 3 {
+		t.Fatalf("new records must store disk statistics or unknown values: count=%d err=%v", newCount, err)
 	}
 	if !srv.DB.Migrator().HasIndex("items_match", "idx_items_match_item_id") || srv.DB.Migrator().HasColumn("items_match", "is_primary") {
 		t.Fatal("unexpected new match table schema")
 	}
 	for _, statement := range []string{
 		`UPDATE items_match SET files_inside=5 WHERE item_id=1 AND folder='folder-a'`,
-		`INSERT INTO items_match VALUES (1,'folder-a',7),(1,' folder-b/ ',9),(2,'unrelated',11)`,
+		`INSERT INTO items_match(item_id,folder,files_inside) VALUES (1,'folder-a',7),(1,' folder-b/ ',9),(2,'unrelated',11)`,
 	} {
 		if err := srv.DB.Exec(statement).Error; err != nil {
 			t.Fatal(err)
@@ -109,15 +109,15 @@ func TestItemMatchFolderEditingAndVideoRefresh(t *testing.T) {
 		if err := srv.DB.Raw("SELECT files_inside FROM items_match WHERE item_id=1 AND folder='folder-a' ORDER BY files_inside").Scan(&values).Error; err != nil {
 			t.Fatal(err)
 		}
-		if !reflect.DeepEqual(values, []int{5, 7}) {
-			t.Fatalf("existing metadata/duplicates changed: %v", values)
+		if !reflect.DeepEqual(values, []int{1, 1}) {
+			t.Fatalf("retained duplicate associations must refresh their statistics: %v", values)
 		}
 		var count int64
 		if err := srv.DB.Raw(`SELECT count(*) FROM items_match WHERE item_id=2 AND folder='unrelated' AND files_inside=11`).Scan(&count).Error; err != nil || count != 1 {
 			t.Fatalf("another item's match changed: count=%d err=%v", count, err)
 		}
-		if err := srv.DB.Raw(`SELECT count(*) FROM items_match WHERE item_id=1 AND folder='folder-b' AND files_inside=9`).Scan(&count).Error; err != nil || count != 1 {
-			t.Fatalf("normalized metadata should be retained: count=%d err=%v", count, err)
+		if err := srv.DB.Raw(`SELECT count(*) FROM items_match WHERE item_id=1 AND folder='folder-b' AND files_inside=1 AND folder_modified_at IS NOT NULL`).Scan(&count).Error; err != nil || count != 1 {
+			t.Fatalf("normalized associations must refresh metadata: count=%d err=%v", count, err)
 		}
 	}
 	assertCounts()

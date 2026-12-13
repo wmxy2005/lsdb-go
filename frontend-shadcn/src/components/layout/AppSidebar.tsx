@@ -32,7 +32,7 @@ import {
 
 import { useAuth } from "@/hooks/use-auth"
 
-import { Archive, ArrowLeftRight, BarChart3, CalendarClock, ChevronDown, ChevronUp, FolderCog, Gauge, KeyRound, LogOut, MonitorCog, Wrench } from "lucide-react"
+import { Archive, ArrowLeftRight, BarChart3, CalendarClock, ChevronDown, ChevronUp, FolderCog, Gauge, KeyRound, Link2, LogOut, MonitorCog, Wrench } from "lucide-react"
 
 import { useEffect, useRef, useState } from "react"
 
@@ -455,6 +455,11 @@ export function AppSidebar() {
 
                     <span className="font-medium">{t("nav.matchSettings")}</span>
 
+                  </DropdownMenuItem>
+
+                  <DropdownMenuItem onClick={() => navigate("/settings/items-reference")} className="rounded-lg py-2 cursor-pointer">
+                    <Link2 className="mr-2.5 size-4" />
+                    <span className="font-medium">{t("nav.referenceSettings")}</span>
                   </DropdownMenuItem>
 
                   <DropdownMenuItem onClick={() => navigate("/change-password")} className="rounded-lg py-2 cursor-pointer">

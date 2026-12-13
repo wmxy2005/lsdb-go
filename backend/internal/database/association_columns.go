@@ -61,6 +61,22 @@ func normalizeAssociationColumns(db *gorm.DB) error {
 				}
 			}
 		}
+		if tx.Migrator().HasTable("items_match") {
+			for _, column := range []struct{ name, ddl string }{
+				{"files_inside", "INTEGER"},
+				{"folder_modified_at", "TEXT"},
+			} {
+				exists, err := hasColumn(tx, "items_match", column.name)
+				if err != nil {
+					return err
+				}
+				if !exists {
+					if err := tx.Exec("ALTER TABLE items_match ADD COLUMN " + column.name + " " + column.ddl).Error; err != nil {
+						return err
+					}
+				}
+			}
+		}
 		for _, index := range []struct{ table, column, old, new string }{
 			{"items_match", "item_id", "idx_folder_match_itemId", "idx_items_match_item_id"},
 			{"items_reference", "reference_id", "idx_items_reference_referenceId", "idx_items_reference_reference_id"},

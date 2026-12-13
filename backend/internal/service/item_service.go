@@ -99,6 +99,9 @@ func (s *ItemService) Get(id string, userID int64) (map[string]any, error) {
 }
 
 func (s *ItemService) Create(req model.ItemWrite, userID int64) (map[string]any, error) {
+	if err := s.prepareMatchFolderStats(&req); err != nil {
+		return nil, err
+	}
 	id, err := s.items.Create(req)
 	if err != nil {
 		return nil, err
@@ -113,6 +116,9 @@ func (s *ItemService) Update(id string, req model.ItemWrite, userID int64) (map[
 	}
 	req.MatchFolders, err = req.MatchFolders.Normalize()
 	if err != nil {
+		return nil, err
+	}
+	if err := s.prepareMatchFolderStats(&req); err != nil {
 		return nil, err
 	}
 	if req.Name != nil {

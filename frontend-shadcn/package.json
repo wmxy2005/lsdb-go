@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "test:item-match": "node --test scripts/item-match.test.mjs",
+    "test:item-family-cache": "node --test scripts/item-family-cache.test.mjs",
+    "test:system-player": "node --test scripts/system-player.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

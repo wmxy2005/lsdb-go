@@ -34,7 +34,7 @@ import { usePageBreadcrumbLabel } from "@/hooks/use-page-title-context"
 
 import { Logo } from "@/components/Logo"
 
-import { BarChart3, CalendarClock, ChevronDown, FolderCog, Gauge, KeyRound, LogOut, MonitorCog, Search, X } from "lucide-react"
+import { BarChart3, CalendarClock, ChevronDown, FolderCog, Gauge, KeyRound, Link2, LogOut, MonitorCog, Search, X } from "lucide-react"
 
 import { useEffect, useMemo, useRef, useState } from "react"
 
@@ -390,6 +390,8 @@ export function SiteHeader() {
 
       crumbs.push({ name: t("breadcrumb.speedTest"), href: "/speedTest" })
 
+    } else if (paths[0] === "settings" && paths[1] === "items-reference") {
+      crumbs.push({ name: t("nav.referenceSettings"), href: "/settings/items-reference" })
     } else if (paths[0] === "transfer") {
 
       crumbs.push({ name: t("breadcrumb.transfer"), href: "/transfer" })
@@ -973,6 +975,15 @@ export function SiteHeader() {
 
                 <DropdownMenuItem
 
+                  onClick={() => navigate("/settings/items-reference")}
+                  onSelect={closeNavDropdown}
+                  className="rounded-lg py-2 cursor-pointer"
+                >
+                  <Link2 className="mr-2.5 size-4" />
+                  <span className="font-medium">{t("nav.referenceSettings")}</span>
+                </DropdownMenuItem>
+
+                <DropdownMenuItem
                   onClick={() => navigate("/change-password")}
 
                   onSelect={closeNavDropdown}

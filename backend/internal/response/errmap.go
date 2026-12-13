@@ -45,11 +45,17 @@ func mapError(err error) (status, code int, msg string) {
 		return http.StatusBadRequest, 400, service.ErrItemRenameInvalidName.Error()
 	case errors.Is(err, service.ErrInvalidReferenceID), errors.Is(err, service.ErrReferenceItemNotFound), errors.Is(err, service.ErrReferenceSelfTarget):
 		return http.StatusBadRequest, 400, err.Error()
+	case errors.Is(err, service.ErrInvalidReferenceRequest), errors.Is(err, service.ErrReferenceSourceNotFound), errors.Is(err, service.ErrReferenceCycle):
+		return http.StatusBadRequest, 400, err.Error()
+	case errors.Is(err, service.ErrReferenceConflict), errors.Is(err, service.ErrReferenceChanged):
+		return http.StatusConflict, 409, err.Error()
 	case errors.Is(err, service.ErrInvalidMatchFolders):
 		return http.StatusBadRequest, 400, err.Error()
 	case errors.Is(err, service.ErrInvalidMatchRequest), errors.Is(err, service.ErrMatchItemNotFound):
 		return http.StatusBadRequest, 400, err.Error()
 	case errors.Is(err, service.ErrMatchChanged), errors.Is(err, service.ErrMatchConflict):
+		return http.StatusConflict, 409, err.Error()
+	case errors.Is(err, service.ErrMatchFamilyInvalid), errors.Is(err, service.ErrMatchFamilyConflict):
 		return http.StatusConflict, 409, err.Error()
 	case errors.Is(err, service.ErrMatchFolderUnavailable):
 		return http.StatusNotFound, 404, err.Error()

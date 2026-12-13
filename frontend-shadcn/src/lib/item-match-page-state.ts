@@ -3,6 +3,7 @@ import { createParser, parseAsString, parseAsStringLiteral } from 'nuqs';
 
 export const ITEM_MATCH_PATH = '/settings/items-match';
 export const ITEM_MATCH_TABS = ['paths', 'scan', 'existing'] as const;
+export const ITEM_MATCH_SCAN_STATUSES = ['all', 'matched', 'unmatched'] as const;
 export const ITEM_MATCH_PAGE_SIZES = [20, 50];
 
 const pageParser = createParser({
@@ -19,6 +20,8 @@ export const itemMatchViewParsers = {
   page: pageParser,
   pageSize: sizeParser,
   keyword: parseAsString.withDefault(''),
+  scanKeyword: parseAsString.withDefault(''),
+  scanStatus: parseAsStringLiteral(ITEM_MATCH_SCAN_STATUSES).withDefault('all'),
   scanPage: pageParser,
   scanPageSize: sizeParser,
 };
@@ -28,6 +31,8 @@ export type ItemMatchView = {
   page: number;
   pageSize: number;
   keyword: string;
+  scanKeyword: string;
+  scanStatus: typeof ITEM_MATCH_SCAN_STATUSES[number];
   scanPage: number;
   scanPageSize: number;
 };
@@ -39,6 +44,8 @@ export function parseItemMatchSearch(search: string): ItemMatchView {
     page: pageParser.parse(params.get('page') ?? '') ?? 1,
     pageSize: sizeParser.parse(params.get('pageSize') ?? '') ?? 20,
     keyword: (params.get('keyword') ?? '').trim(),
+    scanKeyword: (params.get('scanKeyword') ?? '').trim(),
+    scanStatus: itemMatchViewParsers.scanStatus.parse(params.get('scanStatus') ?? '') ?? 'all',
     scanPage: pageParser.parse(params.get('scanPage') ?? '') ?? 1,
     scanPageSize: sizeParser.parse(params.get('scanPageSize') ?? '') ?? 20,
   };
@@ -50,13 +57,15 @@ export function buildItemMatchSearch(view: ItemMatchView): string {
   if (view.page !== 1) params.set('page', String(view.page));
   if (view.pageSize !== 20) params.set('pageSize', String(view.pageSize));
   if (view.keyword.trim()) params.set('keyword', view.keyword.trim());
+  if (view.scanKeyword.trim()) params.set('scanKeyword', view.scanKeyword.trim());
+  if (view.scanStatus !== 'all') params.set('scanStatus', view.scanStatus);
   if (view.scanPage !== 1) params.set('scanPage', String(view.scanPage));
   if (view.scanPageSize !== 20) params.set('scanPageSize', String(view.scanPageSize));
   return params.size ? `?${params}` : '';
 }
 
 export function itemMatchActiveViewKey(view: ItemMatchView): string {
-  if (view.tab === 'scan') return JSON.stringify([view.tab, view.scanPage, view.scanPageSize]);
+  if (view.tab === 'scan') return JSON.stringify([view.tab, view.scanKeyword, view.scanStatus, view.scanPage, view.scanPageSize]);
   if (view.tab === 'existing') return JSON.stringify([view.tab, view.keyword, view.page, view.pageSize]);
   return view.tab;
 }
@@ -65,6 +74,8 @@ type ItemMatchSession = {
   pathsBase: string[];
   pathDraft: string[];
   scan: MatchScan | null;
+  scanKeyword: string;
+  scanStatus: ItemMatchView['scanStatus'];
   selected: string[];
 };
 export type ItemMatchScroll = { top: number; ratio: number };

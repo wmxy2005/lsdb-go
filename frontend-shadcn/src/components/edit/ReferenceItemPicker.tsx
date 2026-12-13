@@ -1,9 +1,12 @@
 import { queryItem, queryItemList } from '@/api/items';
+import type { ReferenceItem } from '@/api/item-reference';
 import type { ItemInfo } from '@/api/types';
+import { ReferenceItemSummary } from '@/components/ReferenceItemSummary';
 import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { apiErrorMessage } from '@/lib/api-error';
+import { toReferenceItem } from '@/lib/item-reference';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, Loader2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -17,7 +20,7 @@ async function fetchReferenceItem(id: number): Promise<ItemInfo | null> {
 }
 
 function itemLabel(item: ItemInfo) {
-  const name = item.title || item.name;
+  const name = item.title?.trim() || item.name?.trim();
   return name ? `#${item.id} · ${name}` : `#${item.id}`;
 }
 
@@ -26,6 +29,7 @@ export function ReferenceItemPicker({
   value,
   currentItemId,
   onValueChange,
+  onItemChange,
   active = true,
   disabled = false,
 }: {
@@ -33,6 +37,7 @@ export function ReferenceItemPicker({
   value: number | null;
   currentItemId: number;
   onValueChange: (value: number | null) => void;
+  onItemChange?: (item: ReferenceItem | null) => void;
   active?: boolean;
   disabled?: boolean;
 }) {
@@ -41,12 +46,19 @@ export function ReferenceItemPicker({
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const hasSearch = search.trim().length > 0;
+  const isDebouncing = search.trim() !== debouncedSearch;
+  const searchReady = active && !disabled && open && hasSearch && !isDebouncing;
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => window.clearTimeout(timer);
   }, [search]);
   useEffect(() => {
-    if (!active || disabled) setOpen(false);
+    if (!active || disabled) {
+      setOpen(false);
+      setSearch('');
+      setDebouncedSearch('');
+    }
   }, [active, disabled]);
 
   const selected = useQuery({
@@ -60,16 +72,16 @@ export function ReferenceItemPicker({
   const exact = useQuery({
     queryKey: ['reference-item', exactID],
     queryFn: () => fetchReferenceItem(exactID!),
-    enabled: active && open && exactID !== null,
+    enabled: searchReady && exactID !== null,
     staleTime: 30_000,
   });
   const results = useInfiniteQuery({
     queryKey: ['reference-search', debouncedSearch],
-    enabled: active && open,
+    enabled: searchReady,
     initialPageParam: 1,
     queryFn: async ({ pageParam }) => {
       const result = await queryItemList({
-        keyword: debouncedSearch || undefined,
+        keyword: debouncedSearch,
         primary: 'false',
         noTrack: '1',
         page: String(pageParam),
@@ -85,9 +97,9 @@ export function ReferenceItemPicker({
     staleTime: 30_000,
   });
 
-  const isDebouncing = search.trim() !== debouncedSearch;
-  const loading = isDebouncing || results.isPending || (exactID !== null && exact.isPending);
+  const loading = hasSearch && (isDebouncing || results.isPending || (exactID !== null && exact.isPending));
   const candidates = useMemo(() => {
+    if (!searchReady) return [];
     const items = new Map<number, ItemInfo>();
     if (exactID !== null && exact.data?.id) items.set(exact.data.id, exact.data);
     for (const page of results.data?.pages ?? []) {
@@ -96,12 +108,14 @@ export function ReferenceItemPicker({
       }
     }
     return [...items.values()];
-  }, [currentItemId, exactID, exact.data, results.data]);
-  const error = results.error ?? (exactID !== null ? exact.error : null);
+  }, [searchReady, currentItemId, exactID, exact.data, results.data]);
+  const error = searchReady ? results.error ?? (exactID !== null ? exact.error : null) : null;
   const display = value === null ? '' : selected.data ? itemLabel(selected.data) : `#${value}`;
   const changeOpen = (next: boolean) => {
+    if (next && (!active || disabled)) return;
+    setSearch('');
+    setDebouncedSearch('');
     setOpen(next);
-    if (!next) setSearch('');
   };
 
   return (
@@ -113,14 +127,25 @@ export function ReferenceItemPicker({
             type="button"
             role="combobox"
             aria-expanded={open}
+            aria-haspopup="listbox"
+            aria-controls={open ? `${id}-list` : undefined}
+            aria-label={display || t('edit.reference.placeholder')}
             disabled={disabled}
             title={display || undefined}
-            className="flex h-9 w-full min-w-0 items-center gap-2 rounded-lg border border-border/60 bg-background/50 px-3 pr-9 text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
+            className={`relative flex min-h-9 w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-border/60 bg-background/50 px-3 text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50 ${value !== null ? 'py-2 pr-16' : 'h-9 pr-9'}`}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                changeOpen(true);
+              }
+            }}
           >
-            <span className={`min-w-0 flex-1 truncate text-left ${display ? '' : 'text-muted-foreground'}`}>
-              {display || t('edit.reference.placeholder')}
+            <span className={`min-w-0 flex-1 text-left ${value === null ? 'truncate text-muted-foreground' : ''}`}>
+              {value === null ? t('edit.reference.placeholder') : selected.isPending ? (
+                <span className="flex items-center gap-2"><span>#{value}</span><Loader2 className="size-3.5 animate-spin" aria-hidden="true" /></span>
+              ) : <ReferenceItemSummary item={selected.data ? toReferenceItem(selected.data) : null} id={value} interactive={false} />}
             </span>
-            <ChevronDown className="size-4 shrink-0 opacity-50" />
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 opacity-50" aria-hidden="true" />
           </button>
         </PopoverTrigger>
         {value !== null && (
@@ -129,9 +154,9 @@ export function ReferenceItemPicker({
             disabled={disabled}
             aria-label={t('edit.reference.clear')}
             title={t('edit.reference.clear')}
-            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-50"
+            className="absolute right-9 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-50"
             onPointerDown={(event) => event.preventDefault()}
-            onClick={() => onValueChange(null)}
+            onClick={() => { onValueChange(null); onItemChange?.(null); }}
           >
             <X className="size-3.5" />
           </button>
@@ -141,12 +166,17 @@ export function ReferenceItemPicker({
         <Command shouldFilter={false}>
           <CommandInput
             value={search}
-            onValueChange={setSearch}
+            onValueChange={(next) => {
+              setSearch(next);
+              if (!next.trim()) setDebouncedSearch('');
+            }}
             placeholder={t('edit.reference.searchPlaceholder')}
             aria-label={t('edit.reference.searchPlaceholder')}
           />
-          <CommandList className="max-h-[min(24rem,calc(var(--radix-popover-content-available-height)-4rem))] p-1">
-            {loading ? (
+          <CommandList id={`${id}-list`} className="max-h-[min(24rem,calc(var(--radix-popover-content-available-height)-4rem))] p-1">
+            {!hasSearch ? (
+              <div className="py-5 text-center text-xs text-muted-foreground">{t('edit.reference.searchHint')}</div>
+            ) : loading ? (
               <div role="status" className="flex items-center justify-center gap-2 py-5 text-xs text-muted-foreground">
                 <Loader2 className="size-4 animate-spin" />{t('common.loading')}
               </div>
@@ -167,17 +197,15 @@ export function ReferenceItemPicker({
                     <CommandItem
                       key={item.id}
                       value={String(item.id)}
-                      className="items-start gap-2 text-xs"
+                      className="cursor-pointer items-start gap-2 text-xs"
                       onSelect={() => {
                         queryClient.setQueryData(['reference-item', item.id], item);
                         onValueChange(item.id!);
+                        onItemChange?.(toReferenceItem(item));
                         changeOpen(false);
                       }}
                     >
-                      <div className="min-w-0 flex-1">
-                        <p className="break-words">{itemLabel(item)}</p>
-                        {item.base && <p className="mt-1 truncate text-[11px] text-muted-foreground">{[item.base, item.category, item.subcategory].filter(Boolean).join(' / ')}</p>}
-                      </div>
+                      <ReferenceItemSummary item={toReferenceItem(item)} id={item.id!} interactive={false} />
                       {item.id === value && <Check className="absolute right-2 top-2 size-3.5" />}
                     </CommandItem>
                   ))}

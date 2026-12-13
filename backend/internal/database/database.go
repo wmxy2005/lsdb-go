@@ -79,7 +79,7 @@ func isInMemory(path string) bool {
 // IMPORTANT: bump this by 1 whenever the models passed to AutoMigrate, the
 // itemsFTSDDL, or ensureLegacyTimestampColumns change — otherwise the new
 // migration will be skipped on databases already stamped with the old version.
-const schemaVersion = 14
+const schemaVersion = 15
 
 func Migrate(db *gorm.DB) error {
 	current, err := userVersion(db)
@@ -90,7 +90,7 @@ func Migrate(db *gorm.DB) error {
 		// The optional match table may have been reimported by an external tool.
 		return normalizeAssociationColumns(db)
 	}
-	if current == 12 || current == 13 {
+	if current == 12 || current == 13 || current == 14 {
 		return migrateAssociationSchema(db)
 	}
 	if err := ensureLegacyTimestampColumns(db); err != nil {

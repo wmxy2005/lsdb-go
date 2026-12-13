@@ -31,6 +31,10 @@
 
 局域网访问推荐保持 `LSDB_ADDR=:8080`，然后在其它设备访问 `http://<本机局域网IP>:8080`，例如 `http://192.168.10.87:8080`。不要在其它设备上使用 `http://localhost:8080`，因为 `localhost` 指向访问设备自身。若配置为 `127.0.0.1:8080` 或 `localhost:8080`，后端只接受本机访问。
 
+详情页系统播放仅在找到关联视频且请求来自服务器本机时提供。部署时将 `scripts/{GOOS}/playvideo.ps1`（Windows）或 `playvideo.sh`（Linux/macOS）与其他命令脚本一起复制到 `LSDB_CMD_SCRIPT_DIR`；Windows 使用默认视频文件关联，macOS 使用 `open`，Linux 需安装 `xdg-open` 并具备桌面播放环境。
+
+同机判断使用真实连接地址。若前端或反向代理运行在服务器本机，必须正确设置或追加 `X-Forwarded-For` / `X-Real-IP`（或 `Forwarded`）中的客户端 IP，避免把远程用户隐藏为代理的回环地址。只允许本机代理转发本机请求；异机代理不会授予系统播放能力。`frontend-shadcn` 的 Vite 开发代理已启用 `xfwd`。
+
 `.env.example` 内容：
 ```ini
 LSDB_ADDR=:8080

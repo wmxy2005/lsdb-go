@@ -79,8 +79,11 @@ func nameCode(value, category string) string {
 
 type MatchCandidate struct {
 	repository.MatchItem
-	MatchedBy       string `json:"matchedBy"`
-	CategoryMatched bool   `json:"categoryMatched"`
+	Subcategory     string   `json:"subcategory"`
+	Thumbnail       *string  `json:"thumbnail"`
+	Tags            []string `json:"tags"`
+	MatchedBy       string   `json:"matchedBy"`
+	CategoryMatched bool     `json:"categoryMatched"`
 	strength        int
 }
 

@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { ClearableInput } from "@/components/ui/clearable-input";
-import { FolderOpen, Plus, X } from "lucide-react";
+import { FolderOpen, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 export interface MatchFolderRow {
@@ -46,11 +46,11 @@ export function EditMatchFolders({ rows, onChange, disabled }: {
                 className="h-9 min-w-0 flex-1 rounded-lg border-border/60 bg-background/50 text-xs"
                 clearLabel={t("common.clear")} />
               <Button type="button" variant="ghost" size="icon" disabled={disabled}
-                className="size-8 shrink-0 text-muted-foreground hover:text-destructive"
+                className="size-8 shrink-0 text-destructive"
                 aria-label={t("edit.matchFolders.remove", { index: index + 1 })}
                 title={t("edit.matchFolders.remove", { index: index + 1 })}
                 onClick={() => onChange(rows.filter((current) => current.id !== row.id))}>
-                <X className="size-4" />
+                <Trash2 className="size-4" />
               </Button>
             </div>
           ))}

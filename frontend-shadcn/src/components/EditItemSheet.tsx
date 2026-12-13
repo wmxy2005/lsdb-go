@@ -37,6 +37,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { invalidateItemReferenceData } from "@/lib/item-reference-cache";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { guardHistoryBack } from "@/lib/history-guard";
 import { cn } from "@/lib/utils";
@@ -337,6 +338,7 @@ export function EditItemSheet({
         } else {
           onOpenChange(false);
         }
+        invalidateItemReferenceData(queryClient);
         onSaved?.();
       } else {
         toast.error(apiErrorMessage(t, res.message, "toast.saveFailed"));
@@ -354,6 +356,7 @@ export function EditItemSheet({
     setDeleting(false);
     if (res.success) {
       toast.success(t("toast.deleted"));
+      invalidateItemReferenceData(queryClient);
       setConfirmDeleteOpen(false);
       onOpenChange(false);
       // Detail-page callers navigate away (the item is gone); list callers refetch.

@@ -25,6 +25,22 @@ func (h *ItemMatchHandler) Scan(c *gin.Context) {
 	}
 	response.OK(c, data)
 }
+
+func (h *ItemMatchHandler) FolderStats(c *gin.Context) {
+	var input struct {
+		Folder string `json:"folder"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
+		response.FailErr(c, service.ErrInvalidMatchRequest)
+		return
+	}
+	data, err := h.matches.FolderStats(c.Request.Context(), input.Folder)
+	if err != nil {
+		response.FailErr(c, err)
+		return
+	}
+	response.OK(c, data)
+}
 func (h *ItemMatchHandler) OpenFolder(c *gin.Context) {
 	var input struct {
 		Folder string `json:"folder"`
@@ -128,4 +144,32 @@ func (h *ItemMatchHandler) Delete(c *gin.Context) {
 		return
 	}
 	response.OK(c, gin.H{"deleted": 1})
+}
+
+func (h *ItemMatchHandler) DeleteBatch(c *gin.Context) {
+	var input struct {
+		Records []struct {
+			ID       int64           `json:"id"`
+			Original json.RawMessage `json:"original"`
+		} `json:"records"`
+	}
+	if c.ShouldBindJSON(&input) != nil {
+		response.FailErr(c, service.ErrInvalidMatchRequest)
+		return
+	}
+	records := make([]repository.MatchDeleteRecord, 0, len(input.Records))
+	for _, record := range input.Records {
+		original, err := matchOriginal(record.Original)
+		if err != nil {
+			response.FailErr(c, err)
+			return
+		}
+		records = append(records, repository.MatchDeleteRecord{ID: record.ID, Original: original})
+	}
+	deleted, err := h.matches.DeleteBatch(records)
+	if err != nil {
+		response.FailErr(c, err)
+		return
+	}
+	response.OK(c, gin.H{"deleted": deleted})
 }

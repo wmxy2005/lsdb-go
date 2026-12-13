@@ -211,6 +211,25 @@ func (s *CommandService) openMatchedDirectory(path string) (string, error) {
 	return s.runPreparedInvocation("opendir", inv)
 }
 
+func (s *CommandService) systemPlayerSupported() bool {
+	_, err := s.resolveScript("playvideo")
+	return err == nil
+}
+
+// Paths are resolved and authorized by SystemPlayerService before invocation.
+func (s *CommandService) playSystemVideo(path string) error {
+	script, err := s.resolveScript("playvideo")
+	if err != nil {
+		return err
+	}
+	inv, err := s.buildInvoke(script, s.formatFlag("Path", "path", path))
+	if err != nil {
+		return err
+	}
+	_, err = s.runPreparedInvocation("playvideo", inv)
+	return err
+}
+
 func (s *CommandService) runPreparedInvocation(name string, inv scriptInvocation) (string, error) {
 	output, err := s.runner.Run(inv.Exe, inv.Args...)
 	if err != nil {
@@ -247,6 +266,9 @@ func (s *CommandService) prepareInvocation(typ, path string, syncArgs SyncArgs) 
 func (s *CommandService) prepareScriptArgs(name, path string, syncArgs SyncArgs) ([]string, error) {
 	var args []string
 	switch name {
+	case "playvideo":
+		// Native playback must go through the authenticated, same-host endpoint.
+		return nil, ErrUnsupportedCommand
 	case "shutdown", "restart":
 		// no built-in args
 	case "opendir":

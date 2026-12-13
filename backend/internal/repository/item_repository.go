@@ -145,7 +145,7 @@ func (r *ItemRepository) Create(req model.ItemWrite) (int64, error) {
 		if err := writeReference(tx, id, req.ReferenceID); err != nil {
 			return err
 		}
-		return writeMatchFolders(tx, id, matchFolders)
+		return writeMatchFolders(tx, id, matchFolders, req.MatchFolderStats)
 	})
 	if err != nil {
 		return 0, err
@@ -204,26 +204,33 @@ func (r *ItemRepository) Update(id string, req model.ItemWrite) error {
 		if result.RowsAffected == 0 {
 			return gorm.ErrRecordNotFound
 		}
-		if err := writeReference(tx, id, req.ReferenceID); err != nil {
+		if err := writeReference(tx, itemID, req.ReferenceID); err != nil {
 			return err
 		}
-		return writeMatchFolders(tx, itemID, matchFolders)
+		return writeMatchFolders(tx, itemID, matchFolders, req.MatchFolderStats)
 	})
 }
 
-// writeMatchFolders updates only the requested item's association set. Existing
-// records (including imported duplicates) keep their original metadata.
-func writeMatchFolders(db *gorm.DB, itemID int64, folders model.MatchFoldersField) error {
+func writeMatchFolders(db *gorm.DB, itemID int64, folders model.MatchFoldersField, metadata map[string]model.MatchFolderMetadata) error {
 	if !folders.Present {
 		return nil
 	}
-	if !db.Migrator().HasTable("items_match") {
-		if len(folders.Values) == 0 {
-			return nil
-		}
-		if err := ensureItemsMatchTable(db); err != nil {
-			return err
-		}
+	if err := writeItemMatchFolders(db, itemID, folders, metadata); err != nil {
+		return err
+	}
+	return syncItemFolders(db, itemID)
+}
+
+// Apply the explicit item draft first, preserving stored statistics when offline.
+func writeItemMatchFolders(db *gorm.DB, itemID int64, folders model.MatchFoldersField, metadata map[string]model.MatchFolderMetadata) error {
+	if !folders.Present {
+		return nil
+	}
+	if !db.Migrator().HasTable("items_match") && len(folders.Values) == 0 {
+		return nil
+	}
+	if err := ensureItemsMatchTable(db); err != nil {
+		return err
 	}
 	// Canonicalize retained imported names in place so separator/whitespace
 	// normalization does not discard their files_inside values.
@@ -252,16 +259,17 @@ func writeMatchFolders(db *gorm.DB, itemID int64, folders model.MatchFoldersFiel
 	if err := deleteQuery.Delete(nil).Error; err != nil {
 		return err
 	}
-	// Some imported tables contain only the two association columns.
-	columns, values := "item_id,folder", "?,?"
-	if db.Migrator().HasColumn("items_match", "files_inside") {
-		columns, values = "item_id,folder,files_inside", "?,?,0"
-	}
 	for _, folder := range folders.Values {
-		if err := db.Exec("INSERT INTO items_match("+columns+") SELECT "+values+
+		stats := metadata[folder]
+		if err := db.Exec("INSERT INTO items_match(item_id,folder,files_inside,folder_modified_at) SELECT ?,?,?,?"+
 			" WHERE NOT EXISTS (SELECT 1 FROM items_match WHERE item_id=? AND folder=?)",
-			itemID, folder, itemID, folder).Error; err != nil {
+			itemID, folder, stats.FilesInside, stats.ModifiedAt, itemID, folder).Error; err != nil {
 			return err
+		}
+		if stats.Valid() {
+			if err := db.Table("items_match").Where("item_id=? AND folder=?", itemID, folder).Updates(stats.Fields()).Error; err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -269,9 +277,16 @@ func writeMatchFolders(db *gorm.DB, itemID int64, folders model.MatchFoldersFiel
 
 func ensureItemsMatchTable(db *gorm.DB) error {
 	if db.Migrator().HasTable("items_match") {
+		for _, column := range []struct{ name, ddl string }{{"files_inside", "INTEGER"}, {"folder_modified_at", "TEXT"}} {
+			if !db.Migrator().HasColumn("items_match", column.name) {
+				if err := db.Exec("ALTER TABLE items_match ADD COLUMN " + column.name + " " + column.ddl).Error; err != nil {
+					return err
+				}
+			}
+		}
 		return nil
 	}
-	if err := db.Exec(`CREATE TABLE items_match(item_id INTEGER NOT NULL,folder TEXT NOT NULL,files_inside INTEGER DEFAULT 0)`).Error; err != nil {
+	if err := db.Exec(`CREATE TABLE items_match(item_id INTEGER NOT NULL,folder TEXT NOT NULL,files_inside INTEGER DEFAULT 0,folder_modified_at TEXT)`).Error; err != nil {
 		return err
 	}
 	return db.Exec(`CREATE INDEX idx_items_match_item_id ON items_match(item_id)`).Error
@@ -298,24 +313,64 @@ func validateReference(db *gorm.DB, reference model.ReferenceField, itemID int64
 	if !exists {
 		return ErrReferenceItemNotFound
 	}
+	graph, err := loadItemFamilyGraph(db)
+	if err != nil {
+		return err
+	}
+	seen := map[int64]bool{}
+	for target := *reference.Value; ; {
+		if target == itemID {
+			return ErrReferenceCycle
+		}
+		if seen[target] || !graph.items[target] {
+			return ErrMatchFamilyInvalid
+		}
+		seen[target] = true
+		parent, found := graph.parents[target]
+		if !found {
+			break
+		}
+		target = parent
+	}
 	return nil
 }
 
-func writeReference(db *gorm.DB, itemID any, reference model.ReferenceField) error {
+func writeReference(db *gorm.DB, itemID int64, reference model.ReferenceField) error {
 	if !reference.Present {
 		return nil
 	}
-	if reference.Value == nil {
-		return db.Exec("DELETE FROM items_reference WHERE item_id = ?", itemID).Error
+	ids := []int64{itemID}
+	if reference.Value != nil {
+		ids = append(ids, *reference.Value)
 	}
-	return db.Exec(`INSERT INTO items_reference(item_id,reference_id) VALUES (?,?)
-		ON CONFLICT(item_id) DO UPDATE SET reference_id=excluded.reference_id`, itemID, *reference.Value).Error
+	snapshot, err := captureReferenceFamilies(db, ids...)
+	if err != nil {
+		return err
+	}
+	if reference.Value == nil {
+		err = db.Exec("DELETE FROM items_reference WHERE item_id = ?", itemID).Error
+	} else {
+		err = db.Exec(`INSERT INTO items_reference(item_id,reference_id) VALUES (?,?)
+			ON CONFLICT(item_id) DO UPDATE SET reference_id=excluded.reference_id`, itemID, *reference.Value).Error
+	}
+	if err != nil {
+		return err
+	}
+	return snapshot.sync(db)
 }
 
 // Delete removes the item row (the items_ad trigger keeps the FTS index in sync)
 // and any favorite rows referencing it.
 func (r *ItemRepository) Delete(id string) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
+		itemID, err := strconv.ParseInt(id, 10, 64)
+		if err != nil {
+			return gorm.ErrRecordNotFound
+		}
+		snapshot, err := captureReferenceFamilies(tx, itemID)
+		if err != nil {
+			return err
+		}
 		if tx.Migrator().HasTable("items_match") {
 			if err := tx.Exec("DELETE FROM items_match WHERE item_id = ?", id).Error; err != nil {
 				return err
@@ -329,7 +384,10 @@ func (r *ItemRepository) Delete(id string) error {
 		if err := tx.Exec("DELETE FROM itemfavi WHERE item_id = ?", id).Error; err != nil {
 			return err
 		}
-		return tx.Exec("DELETE FROM items WHERE id = ?", id).Error
+		if err := tx.Exec("DELETE FROM items WHERE id = ?", id).Error; err != nil {
+			return err
+		}
+		return snapshot.sync(tx)
 	})
 }
 

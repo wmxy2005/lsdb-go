@@ -1,11 +1,16 @@
 import { getToken } from "@/api/client";
 import type { ItemInfo, VideoFile } from "@/api/types";
+import { getSystemPlayerAvailability, playSystemVideo, type SystemPlayTarget } from "@/api/system-player";
 import { Button } from "@/components/ui/button";
 import { PlaylistNavigation } from "@/components/PlaylistNavigation";
 import { CONFIG } from "@/constants";
+import { useAuth } from "@/hooks/use-auth";
+import { apiErrorMessage } from "@/lib/api-error";
+import { canUseSystemPlayer, shouldCheckSystemPlayer, systemPlayTarget } from "@/lib/system-player";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { resolveUrl } from "@/lib/resource-url";
 import { cn } from "@/lib/utils";
-import { Film, Play } from "lucide-react";
+import { Film, Loader2, MonitorPlay, Play } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -23,6 +28,15 @@ function playbackUrl(video: VideoFile) {
 
 export function ItemVideoPlayer({ item }: { item: ItemInfo }) {
   const { t } = useTranslation();
+  const { isAuthenticated, user } = useAuth();
+  const queryClient = useQueryClient();
+  const availabilityKey = ['system-player-availability', user?.id, CONFIG.apiUrl];
+  const availability = useQuery({ queryKey: availabilityKey, queryFn: getSystemPlayerAvailability, enabled: shouldCheckSystemPlayer(item, isAuthenticated) });
+  const systemPlayerAvailable = canUseSystemPlayer(item, isAuthenticated, !availability.isError && !availability.isFetching && availability.data?.available === true);
+  const [systemPlaying, setSystemPlaying] = useState<string | null>(null);
+  const systemPlayingRef = useRef(false);
+  const mountedRef = useRef(false);
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   const playlistTitleId = useId();
   const videos = useMemo(() => {
     const list: VideoFile[] = [];
@@ -196,6 +210,29 @@ export function ItemVideoPlayer({ item }: { item: ItemInfo }) {
     if (index >= 0 && target) selectVideo(target);
   };
 
+  const playInSystemPlayer = async (video: VideoFile, target: SystemPlayTarget) => {
+    if (!systemPlayerAvailable || systemPlayingRef.current || !item.id) return;
+    systemPlayingRef.current = true;
+    setSystemPlaying(video.url);
+    const player = playerRef.current;
+    const playback = switchRef.current;
+    try {
+      const result = await playSystemVideo(item.id, target);
+      if (!mountedRef.current) return;
+      if (!result.success || !result.data?.started) {
+        if (Number(result.errorCode) === 403) queryClient.setQueryData(availabilityKey, { available: false });
+        throw new Error(result.message || 'unable to start system player');
+      }
+      if (playerRef.current === player && switchRef.current === playback) player?.pause();
+      toast.success(t('itemDetail.video.systemStarted'));
+    } catch (error) {
+      if (mountedRef.current) toast.error(apiErrorMessage(t, error instanceof Error ? error.message : undefined, 'itemDetail.video.systemFailed'));
+    } finally {
+      systemPlayingRef.current = false;
+      if (mountedRef.current) setSystemPlaying(null);
+    }
+  };
+
   const hasPlaylist = Boolean(item.videoList?.length);
   if (!videos.length) return null;
   return (
@@ -224,22 +261,30 @@ export function ItemVideoPlayer({ item }: { item: ItemInfo }) {
                   const separator = video.name.lastIndexOf("/");
                   const filename = video.name.slice(separator + 1);
                   const folder = separator >= 0 ? video.name.slice(0, separator) : "";
+                  const target = systemPlayerAvailable ? systemPlayTarget(item, video, CONFIG.apiUrl, window.location.origin) : null;
                   return (
-                    <Button key={video.url} variant="ghost"
-                      className={cn(
-                        "relative h-auto min-h-14 w-full justify-start gap-3 rounded-md px-3 py-2 text-left whitespace-normal",
-                        selected && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
-                      )}
-                      aria-pressed={selected} title={video.name} onClick={() => selectVideo(video)}>
-                      {selected && <span aria-hidden="true" className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-primary" />}
-                      <span aria-hidden="true" className="flex w-5 shrink-0 items-center justify-center text-xs tabular-nums text-muted-foreground">
-                        {selected ? <Play className="size-3.5 fill-current text-primary" /> : index + 1}
-                      </span>
-                      <span className="min-w-0 flex-1 space-y-1">
-                        <span className="line-clamp-2 text-sm leading-5 break-all">{filename}</span>
-                        {folder && <span className="block truncate text-xs font-normal text-muted-foreground">{folder}</span>}
-                      </span>
-                    </Button>
+                    <div key={video.url} className={cn("relative flex items-center rounded-md", selected && "bg-primary/10 text-primary")}>
+                      <Button variant="ghost"
+                        className={cn(
+                          "relative h-auto min-h-14 min-w-0 flex-1 justify-start gap-3 rounded-md px-3 py-2 text-left whitespace-normal",
+                          selected && "text-primary hover:bg-primary/15 hover:text-primary",
+                        )}
+                        aria-pressed={selected} title={video.name} onClick={() => selectVideo(video)}>
+                        {selected && <span aria-hidden="true" className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-primary" />}
+                        <span aria-hidden="true" className="flex w-5 shrink-0 items-center justify-center text-xs tabular-nums text-muted-foreground">
+                          {selected ? <Play className="size-3.5 fill-current text-primary" /> : index + 1}
+                        </span>
+                        <span className="min-w-0 flex-1 space-y-1">
+                          <span className="line-clamp-2 text-sm leading-5 break-all">{filename}</span>
+                          {folder && <span className="block truncate text-xs font-normal text-muted-foreground">{folder}</span>}
+                        </span>
+                      </Button>
+                      {target && <Button size="icon" variant="ghost" className="mr-1 size-8 shrink-0" disabled={systemPlaying !== null}
+                        aria-label={t('itemDetail.video.playSystem', { name: video.name })} title={t('itemDetail.video.playSystem', { name: video.name })}
+                        onClick={(event) => { event.stopPropagation(); void playInSystemPlayer(video, target); }}>
+                        {systemPlaying === video.url ? <Loader2 className="size-4 animate-spin" /> : <MonitorPlay className="size-4" />}
+                      </Button>}
+                    </div>
                   );
                 })}
               </div>

@@ -7,6 +7,7 @@ import { EditItemSheet } from "@/components/EditItemSheet";
 import { MasonryGallery } from "@/components/MasonryGallery";
 import { ItemVideoPlayer } from "@/components/ItemVideoPlayer";
 import { LocalFolderMatchBadge } from "@/components/LocalFolderMatchBadge";
+import { ReferenceItemSummary } from "@/components/ReferenceItemSummary";
 import { PageActionButton, PageActions } from "@/components/common/PageActions";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Badge } from "@/components/ui/badge";
@@ -18,15 +19,18 @@ import { Separator } from "@/components/ui/separator";
 import { usePageTitle } from "@/hooks/use-page-title-context";
 import { useAuth } from "@/hooks/use-auth";
 import { getItemsScrollContainer } from "@/lib/items-page-cache";
+import { copyToClipboard } from "@/lib/clipboard";
+import { toReferenceItem } from "@/lib/item-reference";
 import { PHOTOSWIPE_DETAIL_OPTIONS, attachPreviewHistory } from "@/lib/photoswipe";
 import { resolveBaseColor, resolveTagColor, resolveTagUrl, resolveUrl } from "@/lib/resource-url";
 import { cn } from "@/lib/utils";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FolderOpen,
   Heart,
   Pencil,
   AlignLeft,
+  Link2,
   RefreshCw,
   Calendar,
   Clock,
@@ -74,6 +78,7 @@ export default function ItemDetailPage() {
   const { t } = useTranslation();
   const { itemId } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { isAuthenticated } = useAuth();
   const id = Number(itemId);
   const [isFavi, setIsFavi] = useState<boolean | null>(null);
@@ -90,6 +95,24 @@ export default function ItemDetailPage() {
   });
 
   const item: ItemInfo | undefined = data?.success ? data.data : undefined;
+  const referenceId =
+    typeof item?.reference_id === "number" &&
+    Number.isSafeInteger(item.reference_id) &&
+    item.reference_id > 0
+      ? item.reference_id
+      : null;
+  const isSelfReference = referenceId === id;
+  const referenceQuery = useQuery({
+    queryKey: ["item-detail-reference", referenceId],
+    queryFn: async (): Promise<ItemInfo | null> => {
+      const result = await queryItem(referenceId!, { noTrack: "1" });
+      if (result.success && result.data) return result.data;
+      if (Number(result.errorCode) === 404) return null;
+      throw new Error(result.message || "api unreachable");
+    },
+    enabled: referenceId !== null && !isSelfReference,
+    staleTime: 30_000,
+  });
 
   usePageTitle(item?.title ?? t('breadcrumb.itemDetail'), item?.title);
 
@@ -185,6 +208,13 @@ export default function ItemDetailPage() {
   const syncName = (item.name ?? "").trim();
   const canSync = Boolean(syncBase && syncName);
   const updatedAt = formatUpdatedAt(item.updated_at);
+  const referenceItem = isSelfReference ? item : referenceQuery.data;
+  const referenceNotFound =
+    !isSelfReference && referenceQuery.isSuccess && referenceQuery.data === null;
+  const copyReferenceName = async (name: string) => {
+    if (await copyToClipboard(name)) toast.success(t("toast.copied"));
+    else toast.error(t("toast.operationFailed"));
+  };
 
   const imgList1 = item.imgList1 ?? [];
   const imgList2 = item.imgList2 ?? [];
@@ -318,7 +348,44 @@ export default function ItemDetailPage() {
                 {item.extra}
               </Badge>
             )}
-            <LocalFolderMatchBadge isMatched={item.isMatched} />
+            <LocalFolderMatchBadge isMatched={item.isMatched} compact />
+          </div>
+        )}
+        {referenceId !== null && (
+          <div className="min-w-0 space-y-3">
+            <div className="flex items-center gap-2 text-xs font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">
+              <Link2 className="size-4" aria-hidden="true" />
+              <span>{t("itemDetail.reference.label")}</span>
+            </div>
+            <Card className="w-full min-w-0 border-border/40 bg-card/40 shadow-sm backdrop-blur-sm rounded-xl gap-3 px-3 py-1">
+              <CardContent className="min-w-0 space-y-1.5 px-3 py-3">
+                {referenceItem ? (
+                  <ReferenceItemSummary item={toReferenceItem(referenceItem)} id={referenceId}
+                    className="w-full min-w-0 max-w-none" onNavigate={() => undefined} onCopy={copyReferenceName} />
+                ) : referenceNotFound || referenceQuery.isError ? (
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs font-medium text-muted-foreground">
+                    {referenceNotFound ? <span>#{referenceId}</span> : <Link to={`/items/${referenceId}`}
+                      className="text-foreground underline-offset-4 transition-colors hover:text-primary hover:underline">#{referenceId}</Link>}
+                    <span role="status" className={referenceQuery.isError ? "text-destructive" : undefined}>
+                      {t(referenceNotFound ? "itemDetail.reference.notFound" : "itemDetail.reference.loadFailed")}
+                    </span>
+                  </div>
+                ) : (
+                  <div role="status" aria-label={t("common.loading")}
+                    className="grid w-full grid-cols-[96px_minmax(0,1fr)] items-start gap-x-3 gap-y-1 py-1">
+                    <Skeleton className="h-16 w-24 rounded-lg" />
+                    <div className="min-w-0 space-y-1.5">
+                      <Skeleton className="h-5 w-full" />
+                      <Skeleton className="h-5 w-24" />
+                    </div>
+                    <Skeleton className="col-span-2 h-5 w-36" />
+                  </div>
+                )}
+                {referenceItem && !isSelfReference && referenceQuery.isError && (
+                  <p role="status" className="text-xs text-destructive">{t("itemDetail.reference.loadFailed")}</p>
+                )}
+              </CardContent>
+            </Card>
           </div>
         )}
       </div>
@@ -487,7 +554,10 @@ export default function ItemDetailPage() {
         itemId={id}
         open={editOpen}
         onOpenChange={setEditOpen}
-        onSaved={() => refetch()}
+        onSaved={() => {
+          void queryClient.invalidateQueries({ queryKey: ["item-detail-reference"] });
+          void refetch();
+        }}
         onDeleted={() => navigate("/items")}
       />
       <ConsoleDialog

@@ -52,6 +52,19 @@ func TestMatchSettingsScanImportAndMaintenance(t *testing.T) {
 		}
 		return result.Data
 	}
+	assertSummary := func(raw any, subcategory string, thumbnail any, tags ...string) {
+		t.Helper()
+		item := raw.(map[string]any)
+		got, ok := item["tags"].([]any)
+		if item["subcategory"] != subcategory || item["thumbnail"] != thumbnail || !ok || len(got) != len(tags) {
+			t.Fatalf("unexpected summary: %#v", item)
+		}
+		for i, tag := range tags {
+			if got[i] != tag {
+				t.Fatalf("unexpected tags: %#v want %v", got, tags)
+			}
+		}
+	}
 	for _, path := range []string{"/api/settings/items-match", "/api/items-match"} {
 		w := httptest.NewRecorder()
 		srv.Router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
@@ -90,6 +103,9 @@ func TestMatchSettingsScanImportAndMaintenance(t *testing.T) {
 	}
 	for _, stmt := range []string{
 		`INSERT INTO items(id,name,category,title) VALUES (3,'032026_01','10musume','First'),(4,'10musume-032026-01','tag','Second'),(5,'071926-001','caribbeancom','Other')`,
+		`UPDATE items SET subcategory='nested',thumbnail='cover.jpg',tag=' first ; second ; first ;; third ',tag2='excluded',tag3='also excluded' WHERE id=3`,
+		`UPDATE items SET tag=' ; ; ' WHERE id=4`,
+		`UPDATE items SET tag='single' WHERE id=5`,
 		`CREATE TABLE items_match(item_id INTEGER,folder TEXT,files_inside INTEGER)`,
 		`INSERT INTO items_match VALUES(1,'existing',7),(999,'orphan',1),(2,'existing-second',11)`,
 	} {
@@ -108,6 +124,15 @@ func TestMatchSettingsScanImportAndMaintenance(t *testing.T) {
 			if len(folder["sources"].([]any)) != 2 || len(folder["candidates"].([]any)) != 2 {
 				t.Fatal("same root folder and all matching items must be merged")
 			}
+			candidates := folder["candidates"].([]any)
+			if candidates[0].(map[string]any)["id"] != float64(3) || candidates[1].(map[string]any)["id"] != float64(4) {
+				t.Fatal("summary metadata must not change candidate ranking")
+			}
+			assertSummary(candidates[0], "nested", "cover.jpg", "first", "second", "third")
+			assertSummary(candidates[1], "", nil)
+		}
+		if folder["folder"] == "071926-001-CARIB" {
+			assertSummary(folder["candidates"].([]any)[0], "", nil, "single")
 		}
 		if folder["folder"] == "child" {
 			t.Fatal("scan must not recurse")
@@ -140,6 +165,7 @@ func TestMatchSettingsScanImportAndMaintenance(t *testing.T) {
 		t.Fatalf("search/pagination=%#v", page)
 	}
 	record := page["list"].([]any)[0].(map[string]any)
+	assertSummary(record["item"], "nested", "cover.jpg", "first", "second", "third")
 	id := int(record["id"].(float64))
 	idPath := fmtInt(id)
 	if record["filesInside"] != float64(0) || record["item"].(map[string]any)["name"] != "032026_01" {
@@ -147,8 +173,9 @@ func TestMatchSettingsScanImportAndMaintenance(t *testing.T) {
 	}
 	original := map[string]any{"itemId": record["itemId"], "folder": record["folder"]}
 	updated := request("PUT", "/api/items-match/"+idPath, map[string]any{"itemId": 5, "folder": "offline-edit", "original": original}, 200)
-	if updated["filesInside"] != float64(0) || updated["itemId"] != float64(5) {
-		t.Fatal("edit must preserve recorded file count")
+	assertSummary(updated["item"], "", nil, "single")
+	if updated["filesInside"] != nil || updated["modifiedAt"] != nil || updated["itemId"] != float64(5) {
+		t.Fatal("an unreadable new folder must have unknown statistics")
 	}
 	request("PUT", "/api/items-match/"+idPath, map[string]any{"itemId": 3, "folder": "stale", "original": original}, 409)
 	request("DELETE", "/api/items-match/"+idPath, map[string]any{"original": original}, 409)
@@ -164,8 +191,8 @@ func TestMatchSettingsScanImportAndMaintenance(t *testing.T) {
 	}
 	orphan := orphans[0].(map[string]any)
 	repaired := request("PUT", "/api/items-match/"+fmtInt(int(orphan["id"].(float64))), map[string]any{"itemId": 1, "folder": "repaired-offline", "original": map[string]any{"itemId": orphan["itemId"], "folder": orphan["folder"]}}, 200)
-	if repaired["item"] == nil || repaired["filesInside"] != float64(1) {
-		t.Fatal("orphan association must be editable without changing its file count")
+	if repaired["item"] == nil || repaired["filesInside"] != nil || repaired["modifiedAt"] != nil {
+		t.Fatal("an orphan association can move to an unreadable folder with unknown statistics")
 	}
 	other := request("GET", "/api/items-match?keyword=032026_01-10MU", nil, 200)["list"].([]any)
 	if len(other) != 1 {
@@ -179,8 +206,8 @@ func TestMatchSettingsScanImportAndMaintenance(t *testing.T) {
 	}
 	var stored int64
 	srv.DB.Raw("SELECT files_inside FROM items_match WHERE item_id=1 AND folder='existing'").Scan(&stored)
-	if stored != 7 {
-		t.Fatal("original associations changed")
+	if stored != 0 {
+		t.Fatal("scanning must refresh existing associations' file counts")
 	}
 }
 
