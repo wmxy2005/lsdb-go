@@ -14,10 +14,9 @@ import (
 
 type MatchFolderStats struct {
 	model.MatchFolderMetadata
-	Folder      string             `json:"folder"`
-	Sources     []string           `json:"sources"`
-	Warnings    []MatchScanWarning `json:"warnings"`
-	directories []matchFolderSource
+	Folder   string             `json:"folder"`
+	Sources  []string           `json:"sources"`
+	Warnings []MatchScanWarning `json:"warnings"`
 }
 
 type matchFolderSource struct{ Root, Folder string }
@@ -38,11 +37,11 @@ func collectMatchFolderStats(ctx context.Context, roots []string, folder string)
 	for _, root := range roots {
 		sources = append(sources, matchFolderSource{Root: root})
 	}
-	return collectMatchFolderSources(ctx, sources, folder, false)
+	return collectMatchFolderSources(ctx, sources, folder)
 }
 
 // Scans supply only discovered sources, while previews and saves resolve all roots.
-func collectMatchFolderSources(ctx context.Context, sources []matchFolderSource, folder string, discover bool) (MatchFolderStats, error) {
+func collectMatchFolderSources(ctx context.Context, sources []matchFolderSource, folder string) (MatchFolderStats, error) {
 	result := MatchFolderStats{Folder: folder, Sources: []string{}, Warnings: []MatchScanWarning{}}
 	normalized, err := (model.MatchFoldersField{Present: true, Values: []string{folder}}).Normalize()
 	if err != nil {
@@ -85,13 +84,6 @@ func collectMatchFolderSources(ctx context.Context, sources []matchFolderSource,
 			}
 			if walkErr != nil {
 				return walkErr
-			}
-			if discover && entry.IsDir() {
-				relative, err := filepath.Rel(directory, path)
-				if err != nil {
-					return err
-				}
-				result.directories = append(result.directories, matchFolderSource{Root: root, Folder: filepath.ToSlash(filepath.Join(sourceFolder, relative))})
 			}
 			if entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
 				return nil

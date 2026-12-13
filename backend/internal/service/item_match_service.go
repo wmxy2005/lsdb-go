@@ -3,8 +3,8 @@ package service
 import (
 	"context"
 	"errors"
-	"log"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -99,12 +99,12 @@ func (s *ItemMatchService) Scan(ctx context.Context) (MatchScanResult, error) {
 		summaries[items[i].ID] = items[i]
 	}
 	matcher := newItemMatcher(matchItems)
-	indices := map[string]int{}
 	skipped := map[string]bool{}
 	seenRoots := map[string]bool{}
-	topSources := map[string][]matchFolderSource{}
-	topNames := map[string]string{}
-	topOrder := []string{}
+	sources := map[string][]matchFolderSource{}
+	names := map[string]string{}
+	order := []string{}
+	hasVideo := map[string]bool{}
 	for _, root := range paths {
 		if err := ctx.Err(); err != nil {
 			return result, err
@@ -118,7 +118,7 @@ func (s *ItemMatchService) Scan(ctx context.Context) (MatchScanResult, error) {
 			result.Warnings = append(result.Warnings, MatchScanWarning{root, "unavailable"})
 			continue
 		}
-		rootKey := strings.ToLower(filepath.Clean(absolute))
+		rootKey := matchDiskPathKey(absolute)
 		if seenRoots[rootKey] {
 			continue
 		}
@@ -128,54 +128,73 @@ func (s *ItemMatchService) Scan(ctx context.Context) (MatchScanResult, error) {
 			result.Warnings = append(result.Warnings, MatchScanWarning{root, "unavailable"})
 			continue
 		}
-		for _, entry := range entries {
+		var scanDirectory func(string) error
+		scanDirectory = func(folder string) error {
 			if err := ctx.Err(); err != nil {
-				return result, err
+				return err
 			}
-			if !entry.IsDir() {
-				continue
-			}
-			folder := entry.Name()
 			key := repository.MatchFolderKey(folder)
 			if existing[key] {
 				skipped[key] = true
 			}
-			if _, _, err := matchedVideoFolder(absolute, folder); err != nil {
-				log.Printf("match scan: folder unavailable: %v", err)
+			_, directory, err := matchedVideoFolder(absolute, folder)
+			if err != nil {
 				result.Warnings = append(result.Warnings, MatchScanWarning{Path: filepath.Join(root, folder), Message: "unavailable"})
+				return nil
+			}
+			children, err := os.ReadDir(directory)
+			if err != nil {
+				result.Warnings = append(result.Warnings, MatchScanWarning{Path: filepath.Join(root, folder), Message: "unavailable"})
+				return nil
+			}
+			if _, found := sources[key]; !found {
+				order = append(order, key)
+				names[key] = folder
+			}
+			sources[key] = append(sources[key], matchFolderSource{Root: root, Folder: folder})
+			for _, child := range children {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				if child.Type()&os.ModeSymlink != 0 {
+					continue
+				}
+				if child.IsDir() {
+					if err := scanDirectory(folder + "/" + child.Name()); err != nil {
+						return err
+					}
+					continue
+				}
+				if mediaFileType(child.Name()) != "video" {
+					continue
+				}
+				info, err := child.Info()
+				if err != nil {
+					result.Warnings = append(result.Warnings, MatchScanWarning{Path: filepath.Join(root, folder, child.Name()), Message: "unavailable"})
+					continue
+				}
+				if info.Mode().IsRegular() {
+					hasVideo[key] = true
+				}
+			}
+			return nil
+		}
+		for _, entry := range entries {
+			if !entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
 				continue
 			}
-			if _, found := topSources[key]; !found {
-				topOrder = append(topOrder, key)
-				topNames[key] = folder
+			if err := scanDirectory(entry.Name()); err != nil {
+				return result, err
 			}
-			topSources[key] = append(topSources[key], matchFolderSource{Root: root, Folder: folder})
-			if existing[key] {
-				continue
-			}
-			if index, ok := indices[key]; ok {
-				result.Folders[index].Sources = append(result.Folders[index].Sources, root)
-				continue
-			}
-			indices[key] = len(result.Folders)
-			candidates := matcher.Candidates(folder)
-			for i := range candidates {
-				item := summaries[candidates[i].ID]
-				candidates[i].Subcategory = item.Subcategory
-				candidates[i].Thumbnail = item.Thumbnail
-				candidates[i].Tags = item.Tags
-			}
-			result.Folders = append(result.Folders, ScannedMatchFolder{Folder: folder, Sources: []string{root}, Candidates: candidates})
 		}
 	}
 	cache := map[string]MatchFolderStats{}
-	nestedSources := map[string][]matchFolderSource{}
-	collect := func(folder string, sources []matchFolderSource, discover bool) (MatchFolderStats, error) {
+	collect := func(folder string) (MatchFolderStats, error) {
 		key := repository.MatchFolderKey(folder)
 		if stats, ok := cache[key]; ok {
 			return stats, nil
 		}
-		stats, err := collectMatchFolderSources(ctx, sources, folder, discover)
+		stats, err := collectMatchFolderSources(ctx, sources[key], folder)
 		if err != nil {
 			if ctx.Err() != nil {
 				return stats, ctx.Err()
@@ -186,46 +205,44 @@ func (s *ItemMatchService) Scan(ctx context.Context) (MatchScanResult, error) {
 		result.Warnings = append(result.Warnings, stats.Warnings...)
 		return stats, nil
 	}
-	for _, key := range topOrder {
-		stats, err := collect(topNames[key], topSources[key], true)
+	for _, key := range order {
+		if existing[key] || !hasVideo[key] {
+			continue
+		}
+		folder := names[key]
+		stats, err := collect(folder)
 		if err != nil {
 			return result, err
 		}
 		if !stats.Valid() {
 			continue
 		}
-		for _, directory := range stats.directories {
-			directoryKey := repository.MatchFolderKey(directory.Folder)
-			if existing[directoryKey] {
-				nestedSources[directoryKey] = append(nestedSources[directoryKey], directory)
-			}
-		}
-	}
-	folders := make([]ScannedMatchFolder, 0, len(result.Folders))
-	for _, folder := range result.Folders {
-		stats := cache[repository.MatchFolderKey(folder.Folder)]
-		if !stats.Valid() {
-			continue
-		}
-		folder.FilesInside = *stats.FilesInside
-		folder.ModifiedAt, err = time.Parse(time.RFC3339Nano, *stats.ModifiedAt)
+		modifiedAt, err := time.Parse(time.RFC3339Nano, *stats.ModifiedAt)
 		if err != nil {
 			return result, err
 		}
-		folder.Sources = stats.Sources
-		folders = append(folders, folder)
+		candidates := matcher.Candidates(path.Base(folder))
+		for i := range candidates {
+			item := summaries[candidates[i].ID]
+			candidates[i].Subcategory = item.Subcategory
+			candidates[i].Thumbnail = item.Thumbnail
+			candidates[i].Tags = item.Tags
+		}
+		result.Folders = append(result.Folders, ScannedMatchFolder{
+			Folder: folder, Sources: stats.Sources, ModifiedAt: modifiedAt,
+			FilesInside: *stats.FilesInside, Candidates: candidates,
+		})
 	}
-	result.Folders = folders
 	metadata := map[string]model.MatchFolderMetadata{}
 	for _, ref := range refs {
 		if ref.Folder == nil {
 			continue
 		}
 		key := repository.MatchFolderKey(*ref.Folder)
-		if _, found := cache[key]; !found && len(nestedSources[key]) == 0 {
+		if len(sources[key]) == 0 {
 			continue
 		}
-		stats, err := collect(*ref.Folder, nestedSources[key], false)
+		stats, err := collect(*ref.Folder)
 		if err != nil {
 			return result, err
 		}
@@ -251,7 +268,7 @@ func (s *ItemMatchService) Import(ctx context.Context, pairs []repository.MatchP
 		if err != nil {
 			return repository.MatchImportResult{}, err
 		}
-		if pair.ItemID <= 0 || strings.Contains(normalized.Values[0], "/") {
+		if pair.ItemID <= 0 {
 			return repository.MatchImportResult{}, ErrInvalidMatchRequest
 		}
 		pairs[i].Folder = normalized.Values[0]
@@ -297,7 +314,7 @@ func (s *ItemMatchService) Import(ctx context.Context, pairs []repository.MatchP
 		if pair.Manual {
 			return true
 		}
-		for _, candidate := range newItemMatcher([]repository.MatchItem{item}).Candidates(pair.Folder) {
+		for _, candidate := range newItemMatcher([]repository.MatchItem{item}).Candidates(path.Base(pair.Folder)) {
 			if candidate.ID == pair.ItemID {
 				return true
 			}

@@ -68,7 +68,7 @@ func TestMatchSettingsManualImport(t *testing.T) {
 		{`{"matches":[{"folder":"manual","itemId":3,"manual":false}]}`, 409},
 		{`{"matches":[{"folder":"manual","itemId":3,"manual":"true"}]}`, 400},
 		{`{"matches":[{"folder":"../outside","itemId":3,"manual":true}]}`, 400},
-		{`{"matches":[{"folder":"manual/child","itemId":3,"manual":true}]}`, 400},
+		{`{"matches":[{"folder":"manual/child","itemId":3,"manual":true}]}`, 409},
 		{`{"matches":[{"folder":"offline","itemId":3,"manual":true}]}`, 409},
 		{`{"matches":[{"folder":"manual","itemId":999999,"manual":true}]}`, 409},
 		{`{"matches":[{"folder":"manual","itemId":3,"manual":true},{"folder":"auto-004","itemId":3}]}`, 409},

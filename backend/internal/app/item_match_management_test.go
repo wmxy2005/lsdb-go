@@ -93,6 +93,9 @@ func TestMatchSettingsScanImportAndMaintenance(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(rootA, folder, "child"), 0755); err != nil {
 			t.Fatal(err)
 		}
+		if err := os.WriteFile(filepath.Join(rootA, folder, "video.mp4"), []byte("video"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := os.MkdirAll(filepath.Join(rootB, "032026_01-10MU"), 0755); err != nil {
 		t.Fatal(err)
@@ -134,8 +137,8 @@ func TestMatchSettingsScanImportAndMaintenance(t *testing.T) {
 		if folder["folder"] == "071926-001-CARIB" {
 			assertSummary(folder["candidates"].([]any)[0], "", nil, "single")
 		}
-		if folder["folder"] == "child" {
-			t.Fatal("scan must not recurse")
+		if strings.HasSuffix(folder["folder"].(string), "/child") {
+			t.Fatal("empty child directory became a candidate")
 		}
 	}
 	// Invalid candidates roll back the entire batch, even if a valid pair came first.
@@ -168,7 +171,7 @@ func TestMatchSettingsScanImportAndMaintenance(t *testing.T) {
 	assertSummary(record["item"], "nested", "cover.jpg", "first", "second", "third")
 	id := int(record["id"].(float64))
 	idPath := fmtInt(id)
-	if record["filesInside"] != float64(0) || record["item"].(map[string]any)["name"] != "032026_01" {
+	if record["filesInside"] != float64(1) || record["item"].(map[string]any)["name"] != "032026_01" {
 		t.Fatal("record summary/count missing")
 	}
 	original := map[string]any{"itemId": record["itemId"], "folder": record["folder"]}
@@ -206,7 +209,7 @@ func TestMatchSettingsScanImportAndMaintenance(t *testing.T) {
 	}
 	var stored int64
 	srv.DB.Raw("SELECT files_inside FROM items_match WHERE item_id=1 AND folder='existing'").Scan(&stored)
-	if stored != 0 {
+	if stored != 1 {
 		t.Fatal("scanning must refresh existing associations' file counts")
 	}
 }

@@ -842,7 +842,7 @@
     "scan": "Scan directories",
     "import": "Import selected ({{count}})",
     "imported": "Added {{added}} associations; skipped {{skipped}}.",
-    "scanHint": "Scan immediate folders under each root, excluding existing matches. Import selected candidates to synchronize each primary item and every descendant. A folder can match several items.",
+    "scanHint": "Recursively scan folders under each root, listing only folders that directly contain video files and continuing into subfolders. Exclude existing matches, match each folder by its own name, and save its full relative path. Import selected candidates to synchronize each primary item and every descendant. A folder can match several items.",
     "scanSummary": "Found {{count}} new folders; skipped {{skipped}} existing folders.",
     "scanSearchPlaceholder": "Search folder names",
     "scanStatusFilter": "Match status",

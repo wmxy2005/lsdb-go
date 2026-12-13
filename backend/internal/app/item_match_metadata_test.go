@@ -43,7 +43,7 @@ func TestMatchFolderMetadataLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, file := range []struct{ root, name string }{{rootA, "existing/a.txt"}, {rootB, "existing/b.mp4"}, {rootA, "parent/nested/c.jpg"}, {rootA, "incoming/one.txt"}} {
+	for _, file := range []struct{ root, name string }{{rootA, "existing/a.txt"}, {rootB, "existing/b.mp4"}, {rootA, "parent/nested/c.jpg"}, {rootA, "incoming/one.mp4"}} {
 		writeFile(file.root, file.name)
 	}
 	older := time.Date(2025, 1, 2, 3, 4, 5, 0, time.UTC)
