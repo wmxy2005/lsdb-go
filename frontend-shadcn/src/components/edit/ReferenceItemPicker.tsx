@@ -5,6 +5,7 @@ import { ReferenceItemSummary, ReferenceItemSummarySkeleton } from '@/components
 import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { useOverlayOpen } from '@/hooks/use-overlay-open';
 import { apiErrorMessage } from '@/lib/api-error';
 import { toReferenceItem } from '@/lib/item-reference';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -117,9 +118,10 @@ export function ReferenceItemPicker({
     setDebouncedSearch('');
     setOpen(next);
   };
+  const overlay = useOverlayOpen({ open, onOpenChange: changeOpen });
 
   return (
-    <Popover open={open} onOpenChange={changeOpen} modal>
+    <Popover {...overlay} modal>
       <div className="relative min-w-0">
         <PopoverTrigger asChild>
           <button
@@ -143,7 +145,7 @@ export function ReferenceItemPicker({
             <span className={`min-w-0 flex-1 text-left ${value === null ? 'truncate text-muted-foreground' : ''}`}>
               {value === null ? t('edit.reference.placeholder') : selected.isPending ? (
                 <span className="flex items-center gap-2"><span>#{value}</span><Loader2 className="size-3.5 animate-spin" aria-hidden="true" /></span>
-              ) : <ReferenceItemSummary item={selected.data ? toReferenceItem(selected.data) : null} id={value} interactive={false} />}
+              ) : <ReferenceItemSummary item={selected.data ? toReferenceItem(selected.data) : null} id={value} interactive={false} fullText />}
             </span>
             <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 opacity-50" aria-hidden="true" />
           </button>
@@ -209,7 +211,7 @@ export function ReferenceItemPicker({
                         changeOpen(false);
                       }}
                     >
-                      <ReferenceItemSummary item={toReferenceItem(item)} id={item.id!} interactive={false} />
+                      <ReferenceItemSummary item={toReferenceItem(item)} id={item.id!} interactive={false} fullText />
                       {item.id === value && <Check className="absolute right-2 top-2 size-3.5" />}
                     </CommandItem>
                   ))}

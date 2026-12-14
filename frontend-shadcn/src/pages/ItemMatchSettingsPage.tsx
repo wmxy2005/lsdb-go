@@ -1,7 +1,7 @@
 import { deleteMatchRecord, deleteMatchRecords, getMatchFolderStats, getMatchPaths, getMatchRecords, importMatchFolders, openMatchFolder, saveMatchPaths, scanMatchFolders, updateMatchRecord, type MatchCandidate, type MatchRecord, type MatchScan } from '@/api/item-match';
 import { PageHeader } from '@/components/common/PageHeader';
 import { ItemsPagination } from '@/components/ItemsPagination';
-import { ItemMatchEditDialog, type ItemMatchEditInitialValues, type ItemMatchEditValues } from '@/components/edit/ItemMatchEditDialog';
+import { ItemMatchEditSheet, type ItemMatchEditInitialValues, type ItemMatchEditValues } from '@/components/edit/ItemMatchEditSheet';
 import { ReferenceItemSummary, ReferenceItemSummarySkeleton } from '@/components/ReferenceItemSummary';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -477,7 +477,7 @@ export default function ItemMatchSettingsPage() {
         </Card>
       </TabsContent>
     </Tabs>
-    <ItemMatchEditDialog mode={editTarget?.mode ?? 'existing'} open={editTarget !== null} initialValues={initialEditValues}
+    <ItemMatchEditSheet mode={editTarget?.mode ?? 'existing'} open={editTarget !== null} initialValues={initialEditValues}
       busy={!!busy} disabled={editTarget?.mode === 'scan' && scanSelectionDisabled} error={mutationError}
       onOpenChange={(open) => { if (!open) { setEditTarget(null); setMutationError(null); } }} onSubmit={saveMatchEdit} />
     <Dialog open={deleting !== null} onOpenChange={(open) => { if (!open && !busy) setDeleting(null); }}><DialogContent><DialogHeader><DialogTitle>{t('matchSettings.deleteTitle')}</DialogTitle><DialogDescription>{t('matchSettings.deleteHint', { folder: deleting?.folder ?? '—', id: deleting?.itemId ?? '—' })}</DialogDescription></DialogHeader>

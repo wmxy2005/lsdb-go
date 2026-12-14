@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ClearableInput } from '@/components/ui/clearable-input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { usePageTitle } from '@/hooks/use-page-title-context';
@@ -16,8 +17,9 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { copyToClipboard } from '@/lib/clipboard';
 import { invalidateItemReferenceData } from '@/lib/item-reference-cache';
 import { ITEM_REFERENCE_PATH, ITEM_REFERENCE_PAGE_SIZES, buildItemReferenceSearch, itemReferenceViewParsers, parseItemReferenceSearch, type ItemReferenceView } from '@/lib/item-reference-page-state';
+import { cn } from '@/lib/utils';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link2, Loader2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Link2, Loader2, Maximize2, Minimize2, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { useQueryStates } from 'nuqs';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -101,11 +103,17 @@ export default function ItemReferenceSettingsPage() {
   const captureScroll = useItemReferencePageScroll(location, JSON.stringify([search, page, pageSize]), !recordsQuery.isPending && !recordsQuery.isFetching, contentRef);
 
   const [editOpen, setEditOpen] = useState(false);
+  const [isMaximized, setIsMaximized] = useState(false);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
   const [editing, setEditing] = useState<ReferenceRecord | null>(null);
   const [sourceId, setSourceId] = useState<number | null>(null);
   const [referenceId, setReferenceId] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<ReferenceRecord | null>(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!editOpen) setIsMaximized(false);
+  }, [editOpen]);
+  const changeEditOpen = (open: boolean) => { if (!busy) setEditOpen(open); };
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [batchMode, setBatchMode] = useState(false);
   const [selected, setSelected] = useState<Map<number, ReferenceRecord>>(() => new Map());
@@ -198,6 +206,8 @@ export default function ItemReferenceSettingsPage() {
     if (await copyToClipboard(name)) toast.success(t('toast.copied'));
     else toast.error(t('toast.operationFailed'));
   };
+  const maximizeLabel = t(isMaximized ? 'common.restore' : 'common.maximize');
+  const closeLabel = t('common.close');
 
   return <div ref={contentRef} className="min-w-0 space-y-6">
     <PageHeader title={t('referenceSettings.title')} description={t('referenceSettings.description')} icon={<Link2 className="size-6" />} />
@@ -246,21 +256,62 @@ export default function ItemReferenceSettingsPage() {
         {recordsQuery.data && <ItemsPagination page={page} pageSize={pageSize} totalPages={Math.max(1, Math.ceil(recordsQuery.data.total / pageSize))} onPageChange={(page) => updateView({ page })} onPageSizeChange={(pageSize) => updateView({ pageSize, page: 1 })} pageSizeOptions={ITEM_REFERENCE_PAGE_SIZES} />}
       </CardContent>
     </Card>
-    <Dialog open={editOpen} onOpenChange={(open) => { if (!busy) setEditOpen(open); }}>
-      <DialogContent className="grid-cols-1 w-[calc(100vw-2rem)] max-h-[calc(100svh-2rem)] overflow-y-auto">
-        <DialogHeader><DialogTitle>{t(editing ? 'referenceSettings.editTitle' : 'referenceSettings.add')}</DialogTitle><DialogDescription>{t(editing ? 'referenceSettings.editHint' : 'referenceSettings.addHint')}</DialogDescription></DialogHeader>
-        <div className="min-w-0 space-y-2">
-          {editing ? <><p className="text-sm font-medium">{t('referenceSettings.source')}</p><ReferenceItemSummary item={editing.item} id={editing.item_id} onNavigate={captureScroll} onCopy={copyName} /></> : <>
-            <Label htmlFor="reference-source">{t('referenceSettings.source')}</Label>
-            <ReferenceItemPicker id="reference-source" value={sourceId} currentItemId={referenceId ?? 0} onValueChange={setSourceId} active={editOpen} disabled={busy} />
-          </>}
+    <Sheet open={editOpen} onOpenChange={changeEditOpen}>
+      <SheetContent
+        side="right"
+        showCloseButton={false}
+        onOpenAutoFocus={() => {
+          returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocusRef.current?.focus();
+          returnFocusRef.current = null;
+        }}
+        className={cn(
+          'flex h-[100svh] w-full flex-col gap-0 overflow-hidden border-l border-border/40 bg-background/95 p-0 backdrop-blur-md sm:max-w-2xl',
+          isMaximized && '!inset-0 !h-[100svh] !w-screen !max-w-none !border-0 sm:!max-w-none',
+        )}
+      >
+        <div className="absolute right-4 top-4 z-20 flex items-center gap-0.5 rounded-md border border-border/50 bg-background/80 p-0.5 shadow-sm shadow-black/5 backdrop-blur-md dark:bg-zinc-950/70">
+          <button
+            type="button"
+            aria-label={maximizeLabel}
+            title={maximizeLabel}
+            onClick={() => setIsMaximized((current) => !current)}
+            className="flex size-7 items-center justify-center rounded-[5px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            {isMaximized ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+          </button>
+          <button
+            type="button"
+            aria-label={closeLabel}
+            title={closeLabel}
+            disabled={busy}
+            onClick={() => changeEditOpen(false)}
+            className="flex size-7 items-center justify-center rounded-[5px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+          >
+            <X className="size-3.5" />
+          </button>
         </div>
-        <div className="min-w-0 space-y-2"><Label htmlFor="reference-target">{t('referenceSettings.target')}</Label><ReferenceItemPicker id="reference-target" value={referenceId} currentItemId={sourceId ?? 0} onValueChange={setReferenceId} active={editOpen} disabled={busy} /></div>
-        {sourceId !== null && sourceId === referenceId && <p role="alert" className="text-sm text-destructive">{t('edit.reference.selfTarget')}</p>}
-        {mutationError && <p role="alert" className="text-sm text-destructive">{mutationError}</p>}
-        <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={busy} onClick={() => setEditOpen(false)}>{t('common.cancel')}</Button><Button disabled={busy || !sourceId || !referenceId || sourceId === referenceId} onClick={saveRecord}>{busy && <Loader2 className="size-4 animate-spin" />}{t('matchSettings.saveRecord')}</Button></div>
-      </DialogContent>
-    </Dialog>
+        <SheetHeader className="shrink-0 space-y-1 border-b border-border/40 bg-zinc-50/50 px-6 py-5 pr-24 text-left dark:bg-zinc-900/10">
+          <SheetTitle className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">{t(editing ? 'referenceSettings.editTitle' : 'referenceSettings.add')}</SheetTitle>
+          <SheetDescription className="text-xs text-muted-foreground">{t(editing ? 'referenceSettings.editHint' : 'referenceSettings.addHint')}</SheetDescription>
+        </SheetHeader>
+        <div className="min-h-0 min-w-0 flex-1 space-y-6 overflow-y-auto px-6 py-6">
+          <div className="min-w-0 space-y-2">
+            {editing ? <><p className="text-sm font-medium">{t('referenceSettings.source')}</p><ReferenceItemSummary item={editing.item} id={editing.item_id} onNavigate={captureScroll} onCopy={copyName} fullText /></> : <>
+              <Label htmlFor="reference-source">{t('referenceSettings.source')}</Label>
+              <ReferenceItemPicker id="reference-source" value={sourceId} currentItemId={referenceId ?? 0} onValueChange={setSourceId} active={editOpen} disabled={busy} />
+            </>}
+          </div>
+          <div className="min-w-0 space-y-2"><Label htmlFor="reference-target">{t('referenceSettings.target')}</Label><ReferenceItemPicker id="reference-target" value={referenceId} currentItemId={sourceId ?? 0} onValueChange={setReferenceId} active={editOpen} disabled={busy} /></div>
+          {sourceId !== null && sourceId === referenceId && <p role="alert" className="break-all text-sm text-destructive">{t('edit.reference.selfTarget')}</p>}
+          {mutationError && <p role="alert" className="break-all text-sm text-destructive">{mutationError}</p>}
+        </div>
+        <div className="flex shrink-0 flex-wrap justify-end gap-2.5 border-t border-border/40 bg-zinc-50/50 px-6 py-4 dark:bg-zinc-900/10"><Button variant="outline" disabled={busy} onClick={() => changeEditOpen(false)}>{t('common.cancel')}</Button><Button disabled={busy || !sourceId || !referenceId || sourceId === referenceId} onClick={saveRecord}>{busy && <Loader2 className="size-4 animate-spin" />}{t('matchSettings.saveRecord')}</Button></div>
+      </SheetContent>
+    </Sheet>
     <Dialog open={deleting !== null} onOpenChange={(open) => { if (!open && !busy) setDeleting(null); }}>
       <DialogContent><DialogHeader><DialogTitle>{t('referenceSettings.deleteTitle')}</DialogTitle><DialogDescription>{t('referenceSettings.deleteHint', { source: deleting?.item_id, target: deleting?.reference_id })}</DialogDescription></DialogHeader>
         {mutationError && <p role="alert" className="text-sm text-destructive">{mutationError}</p>}

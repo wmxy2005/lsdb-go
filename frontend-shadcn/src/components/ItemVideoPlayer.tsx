@@ -6,6 +6,7 @@ import { PlaylistNavigation } from "@/components/PlaylistNavigation";
 import { CONFIG } from "@/constants";
 import { useAuth } from "@/hooks/use-auth";
 import { apiErrorMessage } from "@/lib/api-error";
+import { guardHistoryBack } from "@/lib/history-guard";
 import { canUseSystemPlayer, shouldCheckSystemPlayer, systemPlayTarget } from "@/lib/system-player";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { resolveUrl } from "@/lib/resource-url";
@@ -93,6 +94,7 @@ export function ItemVideoPlayer({ item }: { item: ItemInfo }) {
     navigationStateRef.current.currentUrl = firstUrl;
     switchRef.current++;
     let placeholder: Comment | null = null;
+    let releaseFullscreenHistory: (() => void) | null = null;
 
     const restoreMount = () => {
       if (placeholder?.parentNode) {
@@ -109,6 +111,8 @@ export function ItemVideoPlayer({ item }: { item: ItemInfo }) {
         : data?.isCssFullScreen ?? data?.isFullScreen ?? false;
       if (!fullscreen) {
         restoreMount();
+        releaseFullscreenHistory?.();
+        releaseFullscreenHistory = null;
         return;
       }
       const parent = mountEl.parentNode;
@@ -118,6 +122,9 @@ export function ItemVideoPlayer({ item }: { item: ItemInfo }) {
         document.body.appendChild(mountEl);
       }
       document.body.classList.add("item-detail-player-fs");
+      if (!releaseFullscreenHistory) {
+        releaseFullscreenHistory = guardHistoryBack(() => player.exitCssFullscreen());
+      }
     };
 
     const player = new Player({
@@ -143,6 +150,8 @@ export function ItemVideoPlayer({ item }: { item: ItemInfo }) {
       switchRef.current++;
       player.off("cssFullscreen_change", onCssFullscreenChange);
       player.off("error", reportError);
+      releaseFullscreenHistory?.();
+      releaseFullscreenHistory = null;
       restoreMount();
       player.pause();
       player.destroy();

@@ -117,6 +117,7 @@ type ReferenceItemSummaryProps = {
   item: ReferenceItem | null;
   id: number;
   className?: string;
+  fullText?: boolean;
 } & ({
   interactive?: true;
   onNavigate: () => void;
@@ -127,7 +128,7 @@ type ReferenceItemSummaryProps = {
   onCopy?: never;
 });
 
-export function ReferenceItemSummary({ item, id, className, interactive = true, onNavigate, onCopy }: ReferenceItemSummaryProps) {
+export function ReferenceItemSummary({ item, id, className, fullText = false, interactive = true, onNavigate, onCopy }: ReferenceItemSummaryProps) {
   const { t } = useTranslation();
   const title = item?.title?.trim() || item?.name?.trim() || `#${id}`;
   const base = item?.base?.trim();
@@ -138,14 +139,16 @@ export function ReferenceItemSummary({ item, id, className, interactive = true, 
     : undefined;
   const cover = <ReferenceCover key={thumbnail ?? 'no-thumbnail'} src={thumbnail} />;
   const Container = interactive ? 'div' : 'span';
-  const titleClassName = cn('line-clamp-2 rounded-sm text-sm font-semibold leading-5 break-words [overflow-wrap:anywhere] text-foreground',
+  const titleClassName = cn('rounded-sm text-sm font-semibold leading-5 break-words [overflow-wrap:anywhere] text-foreground',
+    fullText ? 'block whitespace-normal' : 'line-clamp-2',
     interactive && 'transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50');
   const nameClassName = cn('inline-flex min-w-0 max-w-full items-center rounded-md bg-primary px-2 py-0.5 text-left text-[11px] leading-4 text-primary-foreground',
     interactive && 'cursor-pointer transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50');
   const badgeClassName = cn(badgeVariants({ variant: 'secondary' }), 'min-w-0 max-w-full rounded px-1.5 py-0.5 text-[10px] font-medium leading-4');
+  const textClassName = fullText ? 'whitespace-normal break-words [overflow-wrap:anywhere]' : 'truncate';
 
   return (
-    <Container className={cn('grid grid-cols-[96px_minmax(0,1fr)] items-start gap-x-3 gap-y-1 py-1', interactive ? 'min-w-[220px] max-w-80' : 'w-full min-w-0', className)}>
+    <Container className={cn('grid grid-cols-[96px_minmax(0,1fr)] items-start gap-x-3 gap-y-1 py-1', interactive && !fullText ? 'min-w-[220px] max-w-80' : 'w-full min-w-0', className)}>
       {item && interactive ? <Link to={`/items/${id}`} onClick={onNavigate} title={title} aria-label={`${title} (#${id})`}
         className="shrink-0 rounded-lg transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">{cover}</Link> : cover}
       <span className="block min-w-0 space-y-1.5">
@@ -156,9 +159,9 @@ export function ReferenceItemSummary({ item, id, className, interactive = true, 
             {item.name && (interactive ? <button type="button" title={item.name} aria-label={`${t('common.clickToCopy')}: ${item.name}`}
               className={nameClassName}
               onClick={(event) => { event.stopPropagation(); void onCopy?.(item.name); }}>
-              <span className="min-w-0 truncate font-mono font-bold">{item.name}</span>
+              <span className={cn('min-w-0 font-mono font-bold', textClassName)}>{item.name}</span>
             </button> : <span title={item.name} className={nameClassName}>
-              <span className="min-w-0 truncate font-mono font-bold">{item.name}</span>
+              <span className={cn('min-w-0 font-mono font-bold', textClassName)}>{item.name}</span>
             </span>)}
           </span>
         </> : <>
@@ -168,11 +171,11 @@ export function ReferenceItemSummary({ item, id, className, interactive = true, 
       <span className="col-span-2 flex min-w-0 flex-wrap items-center gap-1">
         <span className="shrink-0 rounded bg-blue-100 px-1.5 py-0.5 font-mono text-[10px] leading-4 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300">#{id}</span>
         {base && <span title={baseLabel}
-          className={cn(badgeClassName, resolveTagColor('base', 0))}><span className="truncate">{baseLabel}</span></span>}
+          className={cn(badgeClassName, resolveTagColor('base', 0))}><span className={textClassName}>{baseLabel}</span></span>}
         {category && <span title={category}
-          className={cn(badgeClassName, resolveTagColor('category', 0))}><span className="truncate">{category}</span></span>}
+          className={cn(badgeClassName, resolveTagColor('category', 0))}><span className={textClassName}>{category}</span></span>}
         {item?.tags?.slice(0, 1).map((tag, index) => <span key={tag} title={tag}
-          className={cn(badgeClassName, resolveTagColor('tag', index))}><span className="truncate">{tag}</span></span>)}
+          className={cn(badgeClassName, resolveTagColor('tag', index))}><span className={textClassName}>{tag}</span></span>)}
       </span>
     </Container>
   );

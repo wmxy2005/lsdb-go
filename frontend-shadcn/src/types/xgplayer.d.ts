@@ -47,6 +47,7 @@ declare module 'xgplayer' {
     on(event: string, handler: (...args: unknown[]) => void): void;
     off(event: string, handler: (...args: unknown[]) => void): void;
     pause(): void;
+    exitCssFullscreen(): void;
     destroy(): void;
   }
 }

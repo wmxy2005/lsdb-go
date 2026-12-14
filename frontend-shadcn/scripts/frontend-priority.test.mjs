@@ -35,7 +35,7 @@ test('production entry stays below 500 KB and defers motion and English', async 
 // Use an isolated browser profile and a local fixture server; no live backend,
 // installed browser automation package, or personal browser data is needed.
 test('priority interactions in a production browser', { skip: !browserPath, timeout: 60_000 }, async (t) => {
-  const state = { authenticated: true, failItems: true, failFavorite: false, favorite: false, delayFavorite: false, overlapFavorite: null, holdCover: null, requests: [], aborted: 0, abortedPaths: [] };
+  const state = { authenticated: true, failItems: true, failFavorite: false, favorite: false, delayFavorite: false, overlapFavorite: null, holdCover: null, holdReferenceSave: false, releaseReferenceSave: null, detailVideo: false, requests: [], aborted: 0, abortedPaths: [] };
   const timers = new Set();
   const item = (id) => ({ id, name: 'ABC-123', title: id === 1 ? 'Preview fixture' : `Fresh page ${id}`,
     base: 'video', category: 'example', thumbnail: 'preview.svg', thumbnailW: 320, thumbnailH: 180,
@@ -61,7 +61,24 @@ test('priority interactions in a production browser', { skip: !browserPath, time
       timers.add(timer);
       return;
     }
-    if (/^\/api\/items\/\d+$/.test(url.pathname)) return json(item(Number(url.pathname.split('/').at(-1))));
+    if (/^\/api\/items\/\d+$/.test(url.pathname)) {
+      const detail = item(Number(url.pathname.split('/').at(-1)));
+      if (state.detailVideo) detail.trailer = 'preview.mp4';
+      return json(detail);
+    }
+    if (url.pathname === '/api/items-match/folder-stats') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      return json({ folder: JSON.parse(body).folder, filesInside: 1, modifiedAt: null, warnings: [] });
+    }
+    if (/^\/api\/items-reference\/\d+$/.test(url.pathname) && req.method === 'PUT' && state.holdReferenceSave) {
+      state.releaseReferenceSave = () => {
+        state.releaseReferenceSave = null;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, message: 'api unreachable' }));
+      };
+      return;
+    }
     if (url.pathname === '/api/settings/items-match') return json({ paths: ['D:/media'] });
     if (url.pathname === '/api/items-match' || url.pathname === '/api/items-reference') {
       const page = Number(url.searchParams.get('page') || 1);
@@ -536,6 +553,109 @@ test('priority interactions in a production browser', { skip: !browserPath, time
         if (route !== '/login') assert(await evaluate("getComputedStyle(document.querySelector('[data-test-target]').closest('[role=tablist]').querySelector('[data-slot=tabs-indicator]')).transitionDuration.split(',').every(value=>value.trim()==='0.3s')"));
       });
     }
+    await t.test('Back closes a match sheet while preserving the current page and cached records', async () => {
+      state.authenticated = true;
+      await send('Page.navigate', { url: `${origin}/settings/items-match?tab=existing&page=3&keyword=history-back` });
+      const opener = `button[aria-label="${en.matchSettings.editRow.replace('{{id}}', '3')}"]`;
+      await waitFor(`document.querySelector(${JSON.stringify(opener)}) && !document.querySelector(${JSON.stringify(opener)}).disabled`);
+      const before = await evaluate('({ href: location.href, key: history.state.key })');
+      const requests = state.requests.filter((path) => path.startsWith('/api/items-match?')).length;
+      await click(opener);
+      await waitFor('document.querySelector("[role=dialog]") && history.state.__historyGuard === true');
+      await evaluate('history.back()');
+      await waitFor('!document.querySelector("[role=dialog]")');
+      assert.deepEqual(await evaluate('({ href: location.href, key: history.state.key })'), before);
+      assert.equal(state.requests.filter((path) => path.startsWith('/api/items-match?')).length, requests);
+    });
+    await t.test('Back closes a nested project picker before its reference sheet', async () => {
+      await send('Page.navigate', { url: `${origin}/settings/items-reference?page=3&keyword=nested-back` });
+      const opener = `button[aria-label="${en.referenceSettings.editRow.replace('{{id}}', '3')}"]`;
+      await waitFor(`document.querySelector(${JSON.stringify(opener)}) && !document.querySelector(${JSON.stringify(opener)}).disabled`);
+      const before = await evaluate('({ href: location.href, key: history.state.key })');
+      await click(opener);
+      await click('#reference-target');
+      await waitFor('document.querySelector("[cmdk-input]")');
+      await delay(100);
+      await evaluate('history.back()');
+      await waitFor('!document.querySelector("[cmdk-input]")');
+      assert(await evaluate('!!document.querySelector("[role=dialog]")'));
+      assert.equal(await evaluate('location.href'), before.href);
+      await evaluate('history.back()');
+      await waitFor('!document.querySelector("[role=dialog]")');
+      assert.deepEqual(await evaluate('({ href: location.href, key: history.state.key })'), before);
+    });
+    await t.test('Back dismisses a confirmation dialog without leaving its reference page', async () => {
+      await send('Page.navigate', { url: `${origin}/settings/items-reference?keyword=dialog-back` });
+      const opener = `button[aria-label="${en.referenceSettings.deleteRow.replace('{{id}}', '1')}"]`;
+      await waitFor(`document.querySelector(${JSON.stringify(opener)}) && !document.querySelector(${JSON.stringify(opener)}).disabled`);
+      const before = await evaluate('({ href: location.href, key: history.state.key })');
+      await click(opener);
+      await waitFor('document.querySelector("[role=dialog]") && history.state.__historyGuard === true');
+      await evaluate('history.back()');
+      await waitFor('!document.querySelector("[role=dialog]")');
+      assert.deepEqual(await evaluate('({ href: location.href, key: history.state.key })'), before);
+    });
+    await t.test('blocked Back re-arms a saving sheet and UI dismissal leaves normal navigation intact', async () => {
+      const previous = await evaluate('location.href');
+      await send('Page.navigate', { url: `${origin}/settings/items-reference?keyword=saving-back` });
+      const opener = `button[aria-label="${en.referenceSettings.editRow.replace('{{id}}', '1')}"]`;
+      await waitFor(`document.querySelector(${JSON.stringify(opener)}) && !document.querySelector(${JSON.stringify(opener)}).disabled`);
+      const current = await evaluate('location.href');
+      await click(opener);
+      await waitFor('document.querySelector("#reference-target").innerText.includes("#101")');
+      state.holdReferenceSave = true;
+      await evaluate(`[...document.querySelectorAll('[role=dialog] button')].find(button => button.textContent === ${JSON.stringify(en.matchSettings.saveRecord)}).click()`);
+      for (let i = 0; i < 100 && !state.releaseReferenceSave; i++) await delay(50);
+      assert(state.releaseReferenceSave);
+      for (let i = 0; i < 2; i++) {
+        await evaluate('history.back()');
+        await waitFor('history.state.__historyGuard === true');
+        assert(await evaluate('!!document.querySelector("[role=dialog]")'));
+        assert.equal(await evaluate('location.href'), current);
+      }
+      state.releaseReferenceSave();
+      state.holdReferenceSave = false;
+      await waitFor(`document.querySelector('[role=dialog]')?.innerText.includes(${JSON.stringify(en.toast.apiUnreachable)})`);
+      await click(`[role=dialog] button[aria-label="${en.common.close}"]`);
+      await waitFor('!document.querySelector("[role=dialog]") && !history.state.__historyGuard');
+      assert.equal(await evaluate('location.href'), current);
+      await evaluate('history.back()');
+      await waitFor(`location.href === ${JSON.stringify(previous)}`);
+    });
+    await t.test('Back exits video CSS fullscreen and preserves the detail page and player', async () => {
+      state.detailVideo = true;
+      await send('Page.navigate', { url: `${origin}/items?keyword=css-fullscreen-back` });
+      await click('a[href="/items/1"]');
+      await waitFor('location.pathname === "/items/1" && document.querySelector(".item-detail-player .xgplayer-cssfullscreen")');
+      await evaluate('window.fullscreenMount = document.querySelector(".item-detail-player"); window.fullscreenParent = fullscreenMount.parentNode; window.fullscreenVideo = fullscreenMount.querySelector("video"); fullscreenVideo.volume = 0.47; fullscreenVideo.playbackRate = 1.25;');
+      const before = await evaluate('({ href: location.href, key: history.state.key, src: fullscreenVideo.currentSrc || fullscreenVideo.src, volume: fullscreenVideo.volume, rate: fullscreenVideo.playbackRate, time: fullscreenVideo.currentTime })');
+      const requests = state.requests.filter((path) => path.startsWith('/api/items/1?')).length;
+      await evaluate('document.querySelector(".item-detail-player .xgplayer-cssfullscreen").click()');
+      await waitFor('document.body.classList.contains("item-detail-player-fs") && history.state.__historyGuard === true');
+      assert(await evaluate('fullscreenMount.parentNode === document.body && document.fullscreenElement === null'));
+      await evaluate('history.back()');
+      await waitFor('!document.body.classList.contains("item-detail-player-fs")');
+      assert.deepEqual(await evaluate('({ href: location.href, key: history.state.key, src: fullscreenVideo.currentSrc || fullscreenVideo.src, volume: fullscreenVideo.volume, rate: fullscreenVideo.playbackRate, time: fullscreenVideo.currentTime })'), before);
+      assert(await evaluate('document.querySelector(".item-detail-player") === fullscreenMount && fullscreenMount.parentNode === fullscreenParent && fullscreenMount.querySelector("video") === fullscreenVideo'));
+      assert.equal(state.requests.filter((path) => path.startsWith('/api/items/1?')).length, requests);
+      await evaluate('history.back()');
+      await waitFor('location.pathname === "/items" && location.search.includes("css-fullscreen-back")');
+    });
+    await t.test('manually exiting CSS fullscreen balances history across repeated entries', async () => {
+      await click('a[href="/items/1"]');
+      await waitFor('location.pathname === "/items/1" && document.querySelector(".item-detail-player .xgplayer-cssfullscreen")');
+      const before = await evaluate('({ href: location.href, key: history.state.key })');
+      for (let i = 0; i < 2; i++) {
+        await evaluate('document.querySelector(".item-detail-player .xgplayer-cssfullscreen").click()');
+        await waitFor('document.body.classList.contains("item-detail-player-fs") && history.state.__historyGuard === true');
+        await evaluate('document.querySelector(".item-detail-player .xgplayer-cssfullscreen").click()');
+        await waitFor('!document.body.classList.contains("item-detail-player-fs") && !history.state.__historyGuard');
+        assert.deepEqual(await evaluate('({ href: location.href, key: history.state.key })'), before);
+      }
+      await evaluate('history.back()');
+      await waitFor('location.pathname === "/items" && location.search.includes("css-fullscreen-back")');
+      state.detailVideo = false;
+    });
     assert.deepEqual(exceptions, [], 'browser raised unhandled exceptions');
   } finally {
     if (client) await client('Browser.close').catch(() => {});

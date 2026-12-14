@@ -39,7 +39,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateItemReferenceData } from "@/lib/item-reference-cache";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { guardHistoryBack } from "@/lib/history-guard";
 import { cn } from "@/lib/utils";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -189,31 +188,6 @@ export function EditItemSheet({
       setConfirmDeleteOpen(false);
     }
   }, [open]);
-
-  // Browser Back closes the sheet instead of navigating away. Nested overlays
-  // (image/video preview) register their own guard on top of this one, so Back
-  // closes them first and only closes the sheet once they're gone.
-  //
-  // onOpenChange is read via a ref so a new callback identity on each parent
-  // render can't re-run this effect — re-running it while a preview is open would
-  // re-push the sheet's guard above the preview's, making Back close the sheet.
-  //
-  // Guard activation is also deferred one render past `open` becoming true (via
-  // `guardActive`) so guardHistoryBack's history push/pop never runs during React
-  // StrictMode's mount-time effect double-invoke. Callers that mount this
-  // already-open (the items page) would otherwise churn the history stack on
-  // mount and leave Back unable to close the panel; deferring to a post-mount
-  // transition matches always-mounted callers and keeps a single clean push.
-  const onOpenChangeRef = useRef(onOpenChange);
-  onOpenChangeRef.current = onOpenChange;
-  const [guardActive, setGuardActive] = useState(false);
-  useEffect(() => {
-    setGuardActive(open);
-  }, [open]);
-  useEffect(() => {
-    if (!guardActive) return;
-    return guardHistoryBack(() => onOpenChangeRef.current(false));
-  }, [guardActive]);
 
   // Populate the form from the loaded item (or clear it when creating a new
   // one). Exposed as a callback so the Reset button can re-read the current
