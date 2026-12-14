@@ -154,6 +154,8 @@
     "refresh": "Refresh",
     "clear": "Clear",
     "retry": "Retry",
+    "reload": "Reload",
+    "backHome": "Back to home",
     "goLogin": "Go to login",
     "publishedOn": "Published on {{date}}",
     "updatedAt": "Updated at {{date}}",
@@ -169,7 +171,10 @@
     },
     "error": {
       "defaultTitle": "Unable to access",
-      "defaultDescription": "Please log in and try again"
+      "defaultDescription": "Please log in and try again",
+      "unexpectedTitle": "Something went wrong",
+      "unexpectedDescription": "An unexpected error occurred. Reload the page or return home.",
+      "chunkDescription": "A new version is available. Reload the page to load the latest files."
     }
   },
   "auth": {

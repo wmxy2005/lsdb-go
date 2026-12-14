@@ -67,7 +67,11 @@ export default function ItemReferenceSettingsPage() {
       }
     }, 300);
   };
-  const recordsQuery = useQuery({ queryKey: ['items-reference', search, page, pageSize], queryFn: () => getReferenceRecords(search, page, pageSize) });
+  const recordsQuery = useQuery({
+    queryKey: ['items-reference', search, page, pageSize],
+    queryFn: ({ signal }) => getReferenceRecords(search, page, pageSize, signal),
+    placeholderData: (previous, query) => query?.queryKey[1] === search ? previous : undefined,
+  });
   useEffect(() => {
     if (!recordsQuery.data || recordsQuery.isFetching || recordsQuery.error) return;
     const lastPage = Math.max(1, Math.ceil(recordsQuery.data.total / pageSize));
@@ -194,7 +198,7 @@ export default function ItemReferenceSettingsPage() {
         <ClearableInput value={keyword} onChange={(event) => changeKeyword(event.target.value)} disabled={busy} placeholder={t('referenceSettings.searchPlaceholder')} aria-label={t('referenceSettings.searchPlaceholder')} clearLabel={t('common.clear')} />
         {batchMode && <p className="text-xs text-muted-foreground">{t('referenceSettings.selectionHint', { count: selected.size })}</p>}
         {recordsQuery.error && <div role="alert" className="flex items-center gap-3 text-sm text-destructive"><span>{apiErrorMessage(t, recordsQuery.error.message, 'toast.operationFailed')}</span><Button variant="outline" size="sm" onClick={() => { void recordsQuery.refetch(); }}>{t('common.retry')}</Button></div>}
-        {recordsQuery.isPending ? <Loader2 role="status" aria-label={t('common.loading')} className="size-5 animate-spin" /> : <Table className="min-w-[680px]">
+        {recordsQuery.isPending ? <Loader2 role="status" aria-label={t('common.loading')} className="size-5 animate-spin" /> : <Table busy={recordsQuery.isFetching} className="min-w-[680px]">
           <TableHeader><TableRow>
             {batchMode && <TableHead className="w-10"><input ref={allCheckboxRef} type="checkbox" className="size-4 accent-primary" checked={allPageSelected} disabled={selectionDisabled || !pageRecords.length} aria-label={t('referenceSettings.selectPage')} onChange={(event) => selectPage(event.target.checked)} /></TableHead>}
             <TableHead className="w-16 whitespace-nowrap">{t('matchSettings.rowNumber')}</TableHead>

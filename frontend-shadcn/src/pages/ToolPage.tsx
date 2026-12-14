@@ -8,7 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { usePageTitle } from '@/hooks/use-page-title-context';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Power, RotateCcw, Activity, Loader2, Wrench } from 'lucide-react';
@@ -115,18 +115,27 @@ function PowerConfirmButton({
 export default function ToolPage() {
   const { t } = useTranslation();
   const [loading, setLoading] = useState('');
+  const loadingTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   usePageTitle(t('breadcrumb.toolbox'));
   const [showMonitor, setShowMonitor] = useState(false);
   const [cpuSample, setCpuSample] = useState<{ time: string; value: number }>();
   const [networkSample, setNetworkSample] = useState<{ time: string; value: Record<string, number> }>();
 
+  useEffect(() => () => clearTimeout(loadingTimerRef.current), []);
+
   const handleShutdown = async (restart: boolean) => {
     const key = restart ? 'restart' : 'shutdown';
+    clearTimeout(loadingTimerRef.current);
     setLoading(key);
-    const res = await shutdown(restart);
-    if (res.success) toast.success(t('toast.commandSent'));
-    else toast.error(res.message ?? t('toast.operationFailed'));
-    setTimeout(() => setLoading(''), 1000);
+    try {
+      const res = await shutdown(restart);
+      if (res.success) toast.success(t('toast.commandSent'));
+      else toast.error(res.message ?? t('toast.operationFailed'));
+    } catch {
+      toast.error(t('toast.apiUnreachable'));
+    } finally {
+      loadingTimerRef.current = setTimeout(() => setLoading(''), 1000);
+    }
   };
 
   useEffect(() => {

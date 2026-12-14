@@ -1,11 +1,8 @@
 import { openFolder } from "@/api/cmd";
-import { faviItem, queryItem } from "@/api/items";
+import { queryItem } from "@/api/items";
 import type { ItemInfo } from "@/api/types";
 import { CONFIG } from "@/constants";
-import { ConsoleDialog } from "@/components/ConsoleDialog";
-import { EditItemSheet } from "@/components/EditItemSheet";
 import { MasonryGallery } from "@/components/MasonryGallery";
-import { ItemVideoPlayer } from "@/components/ItemVideoPlayer";
 import { LocalFolderMatchBadge } from "@/components/LocalFolderMatchBadge";
 import { ReferenceItemSummary } from "@/components/ReferenceItemSummary";
 import { PageActionButton, PageActions } from "@/components/common/PageActions";
@@ -18,6 +15,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { usePageTitle } from "@/hooks/use-page-title-context";
 import { useAuth } from "@/hooks/use-auth";
+import { useItemFavorite } from "@/hooks/use-item-favorite";
 import { getItemsScrollContainer } from "@/lib/items-page-cache";
 import { copyToClipboard } from "@/lib/clipboard";
 import { toReferenceItem } from "@/lib/item-reference";
@@ -28,6 +26,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FolderOpen,
   Heart,
+  Loader2,
   Pencil,
   AlignLeft,
   Link2,
@@ -38,11 +37,21 @@ import {
   ChevronLeft,
   Image as ImageIcon,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Gallery, Item as PsItem } from "react-photoswipe-gallery";
 import { toast } from "sonner";
+
+const EditItemSheet = lazy(() =>
+  import("@/components/EditItemSheet").then((m) => ({ default: m.EditItemSheet })),
+);
+const ConsoleDialog = lazy(() =>
+  import("@/components/ConsoleDialog").then((m) => ({ default: m.ConsoleDialog })),
+);
+const ItemVideoPlayer = lazy(() =>
+  import("@/components/ItemVideoPlayer").then((m) => ({ default: m.ItemVideoPlayer })),
+);
 
 function formatUpdatedAt(value?: string) {
   const raw = String(value ?? "").trim();
@@ -81,20 +90,24 @@ export default function ItemDetailPage() {
   const queryClient = useQueryClient();
   const { isAuthenticated } = useAuth();
   const id = Number(itemId);
-  const [isFavi, setIsFavi] = useState<boolean | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+  const [editMounted, setEditMounted] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
+  const [syncMounted, setSyncMounted] = useState(false);
   const [descExpanded, setDescExpanded] = useState(false);
   const [descOverflow, setDescOverflow] = useState(false);
   const descRef = useRef<HTMLDivElement>(null);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["item", id],
-    queryFn: () => queryItem(id),
+    queryFn: ({ signal }) => queryItem(id, undefined, signal),
     enabled: id > 0,
   });
 
   const item: ItemInfo | undefined = data?.success ? data.data : undefined;
+  const { isFavi: faviState, faviLoading, toggleFavorite } = useItemFavorite(id, item?.isFavi, (_itemId, next) => {
+    toast.success(t(next ? "toast.favoriteAdded" : "toast.favoriteRemoved"));
+  });
   const referenceId =
     typeof item?.reference_id === "number" &&
     Number.isSafeInteger(item.reference_id) &&
@@ -104,8 +117,8 @@ export default function ItemDetailPage() {
   const isSelfReference = referenceId === id;
   const referenceQuery = useQuery({
     queryKey: ["item-detail-reference", referenceId],
-    queryFn: async (): Promise<ItemInfo | null> => {
-      const result = await queryItem(referenceId!, { noTrack: "1" });
+    queryFn: async ({ signal }): Promise<ItemInfo | null> => {
+      const result = await queryItem(referenceId!, { noTrack: "1" }, signal);
       if (result.success && result.data) return result.data;
       if (Number(result.errorCode) === 404) return null;
       throw new Error(result.message || "api unreachable");
@@ -120,10 +133,6 @@ export default function ItemDetailPage() {
     getItemsScrollContainer()?.scrollTo({ top: 0, behavior: "auto" });
     window.scrollTo({ top: 0, behavior: "auto" });
   }, [id]);
-
-  useEffect(() => {
-    if (item) setIsFavi(!!item.isFavi);
-  }, [item?.id, item?.isFavi]);
 
   useLayoutEffect(() => {
     setDescExpanded(false);
@@ -179,27 +188,17 @@ export default function ItemDetailPage() {
     return <ErrorState onRetry={() => refetch()} />;
   }
 
-  const faviState = isFavi ?? !!item.isFavi;
-
-  const handleFavi = async () => {
-    const res = await faviItem(id, faviState);
-    if (res.success) {
-      setIsFavi(!faviState);
-      toast.success(
-        !faviState ? t("toast.favoriteAdded") : t("toast.favoriteRemoved"),
-      );
-    } else {
-      toast.error(res.message ?? t("toast.operationFailed"));
-    }
-  };
-
   const handleOpenFolder = async () => {
     const path = [item.base, item.category, item.subcategory, item.name]
       .filter(Boolean)
       .join("/");
-    const res = await openFolder(path);
-    if (res.success) toast.success(t("toast.openFolderSuccess"));
-    else toast.error(res.message ?? t("toast.openFolderFailed"));
+    try {
+      const res = await openFolder(path);
+      if (res.success) toast.success(t("toast.openFolderSuccess"));
+      else toast.error(res.message ?? t("toast.openFolderFailed"));
+    } catch {
+      toast.error(t("toast.apiUnreachable"));
+    }
   };
 
   const syncBase = (item.base ?? "").trim() || getItemTagValue(item, "base");
@@ -276,15 +275,17 @@ export default function ItemDetailPage() {
           <Button
             variant="outline"
             size="icon"
-            onClick={handleFavi}
+            onClick={() => { void toggleFavorite(); }}
+            disabled={faviLoading}
+            aria-pressed={faviState}
             className="h-9 w-9 text-muted-foreground hover:text-destructive hover:bg-destructive/5"
             aria-label={
               faviState ? t("action.unfavorite") : t("action.favorite")
             }
           >
-            <Heart
+            {faviLoading ? <Loader2 className="size-4 animate-spin" /> : <Heart
               className={`size-4 transition-transform duration-200 active:scale-125 ${faviState ? "fill-destructive text-destructive" : ""}`}
-            />
+            />}
           </Button>
           <PageActionButton
             variant="outline"
@@ -302,6 +303,7 @@ export default function ItemDetailPage() {
                 toast.error(t("toast.operationFailed"));
                 return;
               }
+              setSyncMounted(true);
               setSyncOpen(true);
             }}
             disabled={!canSync}
@@ -310,7 +312,10 @@ export default function ItemDetailPage() {
           <PageActionButton
             icon={<Pencil className="size-4" />}
             label={t("action.edit")}
-            onClick={() => setEditOpen(true)}
+            onClick={() => {
+              setEditMounted(true);
+              setEditOpen(true);
+            }}
             className="h-9 text-xs font-medium"
           />
         </PageActions>
@@ -441,11 +446,10 @@ export default function ItemDetailPage() {
                 ? `${CONFIG.apiUrl}${item.avatarSrc}`
                 : undefined;
               return (
-                <button
+                <Link
                   key={i}
-                  type="button"
+                  to={resolveTagUrl("base", tagName)}
                   title={tagName}
-                  onClick={() => navigate(resolveTagUrl("base", tagName))}
                   className="shrink-0 cursor-pointer rounded-full transition-transform duration-200 hover:scale-105"
                 >
                   <Avatar className="h-7 w-7 ring-2 ring-background shadow-sm">
@@ -459,20 +463,17 @@ export default function ItemDetailPage() {
                       {item.avatar ?? tagName.slice(0, 3).toUpperCase()}
                     </AvatarFallback>
                   </Avatar>
-                </button>
+                </Link>
               );
             }
             return (
               <Badge
+                asChild
                 key={i}
                 variant="secondary"
                 className={`cursor-pointer text-xs px-3 py-1 rounded-md border-none transition-all duration-200 hover:scale-[1.02] ${resolveTagColor(tag.type ?? "tag", tag.index ?? i)}`}
-                onClick={() =>
-                  navigate(resolveTagUrl(tag.type ?? "tag", tagName))
-                }
               >
-                <Tag className="size-3 mr-1 opacity-70" />
-                {tagName}
+                <Link to={resolveTagUrl(tag.type ?? "tag", tagName)}><Tag className="size-3 mr-1 opacity-70" />{tagName}</Link>
               </Badge>
             );
           })}
@@ -483,7 +484,20 @@ export default function ItemDetailPage() {
 
       {/* Media & Content Area */}
       <div className="space-y-8">
-        <ItemVideoPlayer key={item.id} item={item} />
+        {Boolean(item.trailer || item.videoList?.length) && (
+          <Suspense
+            fallback={
+              <Skeleton
+                className={cn(
+                  "mx-auto aspect-video w-full rounded-xl",
+                  item.videoList?.length ? "max-w-6xl" : "max-w-3xl",
+                )}
+              />
+            }
+          >
+            <ItemVideoPlayer key={item.id} item={item} />
+          </Suspense>
+        )}
 
         {/* Image Gallery 1 (Lightbox Grid) */}
         {imgList1.length > 0 && (
@@ -550,29 +564,37 @@ export default function ItemDetailPage() {
         )}
       </div>
 
-      <EditItemSheet
-        itemId={id}
-        open={editOpen}
-        onOpenChange={setEditOpen}
-        onSaved={() => {
-          void queryClient.invalidateQueries({ queryKey: ["item-detail-reference"] });
-          void refetch();
-        }}
-        onDeleted={() => navigate("/items")}
-      />
-      <ConsoleDialog
-        open={syncOpen}
-        onOpenChange={setSyncOpen}
-        syncTarget={
-          canSync
-            ? {
-                base: syncBase,
-                category: syncCategory,
-                item: syncName,
-              }
-            : undefined
-        }
-      />
+      {editMounted && (
+        <Suspense fallback={null}>
+          <EditItemSheet
+            itemId={id}
+            open={editOpen}
+            onOpenChange={setEditOpen}
+            onSaved={() => {
+              void queryClient.invalidateQueries({ queryKey: ["item-detail-reference"] });
+              void refetch();
+            }}
+            onDeleted={() => navigate("/items")}
+          />
+        </Suspense>
+      )}
+      {syncMounted && (
+        <Suspense fallback={null}>
+          <ConsoleDialog
+            open={syncOpen}
+            onOpenChange={setSyncOpen}
+            syncTarget={
+              canSync
+                ? {
+                    base: syncBase,
+                    category: syncCategory,
+                    item: syncName,
+                  }
+                : undefined
+            }
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

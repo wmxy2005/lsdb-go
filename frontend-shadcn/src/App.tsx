@@ -1,3 +1,4 @@
+import { AppErrorBoundary } from '@/components/common/AppErrorBoundary';
 import { router } from '@/routes';
 import { refreshResListsFromServer } from '@/api/config';
 import { AuthProvider } from '@/hooks/use-auth';
@@ -17,14 +18,16 @@ export default function App() {
 
   return (
     <ThemeProvider>
-      <QueryProvider>
-        <AuthProvider>
-          <NuqsAdapter>
-            <RouterProvider router={router} />
-            <Toaster richColors position="top-center" />
-          </NuqsAdapter>
-        </AuthProvider>
-      </QueryProvider>
+      <AppErrorBoundary>
+        <QueryProvider>
+          <AuthProvider>
+            <NuqsAdapter>
+              <RouterProvider router={router} />
+              <Toaster richColors position="top-center" />
+            </NuqsAdapter>
+          </AuthProvider>
+        </QueryProvider>
+      </AppErrorBoundary>
     </ThemeProvider>
   );
 }

@@ -48,7 +48,7 @@ export function ItemsPagination({
     <div className="flex items-center gap-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">
       <span>{t('items.pagination.pageSize')}</span>
       <Select value={String(pageSize)} onValueChange={(value) => onPageSizeChange(Number(value))}>
-        <SelectTrigger className="h-9 w-[112px] rounded-lg border-border/60 bg-background/60 text-xs shadow-none">
+        <SelectTrigger aria-label={t('items.pagination.pageSize')} className="h-9 w-[112px] rounded-lg border-border/60 bg-background/60 text-xs shadow-none">
           <SelectValue />
         </SelectTrigger>
         <SelectContent className="rounded-lg border-border/40">

@@ -46,10 +46,16 @@ export type VisitLogsData = {
 
 export type VisitRange = 'today' | '7d' | '30d' | '90d' | '6m' | '1y';
 
-export async function fetchVisitStats(userId?: number, range?: VisitRange, limit?: number) {
+export async function fetchVisitStats(
+  userId?: number,
+  range?: VisitRange,
+  limit?: number,
+  signal?: AbortSignal,
+) {
   return apiRequest<ApiResult<VisitStatsData>>(`${CONFIG.apiUrl}/api/stats/visits`, {
     method: 'GET',
     params: { userId: userId || undefined, range, limit },
+    signal,
   });
 }
 
@@ -59,10 +65,12 @@ export async function fetchVisitLogs(
   range?: VisitRange,
   page?: number,
   pageSize?: number,
+  signal?: AbortSignal,
 ) {
   return apiRequest<ApiResult<VisitLogsData>>(`${CONFIG.apiUrl}/api/stats/logs`, {
     method: 'GET',
     params: { userId: userId || undefined, kind, range, page, pageSize },
+    signal,
   });
 }
 

@@ -1,5 +1,4 @@
 import type { ItemInfo } from '@/api/types';
-import { faviItem } from '@/api/items';
 import { getBaseLabel, getDisplayTags, getTagName } from '@/components/item-display-utils';
 import { ItemThumbnail } from '@/components/ItemThumbnail';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -9,11 +8,11 @@ import { Card } from '@/components/ui/card';
 import { CONFIG } from '@/constants';
 import { resolveBaseColor, resolveTagColor, resolveTagUrl, resolveUrl } from '@/lib/resource-url';
 import { cn } from '@/lib/utils';
-import { motion } from 'framer-motion';
+import { useItemFavorite } from '@/hooks/use-item-favorite';
 import { Calendar, Heart, Loader2, Pencil } from 'lucide-react';
-import { memo, useState } from 'react';
+import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
 function ItemCardComponent({
@@ -25,14 +24,12 @@ function ItemCardComponent({
 }: {
   item: ItemInfo;
   index?: number;
-  onFaviChange?: (itemId: number, isFavi: boolean) => void;
+  onFaviChange: (itemId: number, isFavi: boolean) => void;
   onEdit?: (itemId: number) => void;
   animateEntry?: boolean;
 }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
-  const [isFavi, setIsFavi] = useState(item.isFavi ?? false);
-  const [faviLoading, setFaviLoading] = useState(false);
+  const { isFavi, faviLoading, toggleFavorite } = useItemFavorite(item.id, item.isFavi, onFaviChange);
 
   const thumbUrl = resolveUrl(item.base ?? '', item.category ?? '', item.subcategory ?? '', item.name ?? '', item.thumbnail ?? '');
   const rollUrl = item.roll?.trim()
@@ -45,32 +42,10 @@ function ItemCardComponent({
   const avatarUrl = item.avatarSrc ? `${CONFIG.apiUrl}${item.avatarSrc}` : undefined;
   const hasThumbDimensions = (item.thumbnailW ?? 0) > 0 && (item.thumbnailH ?? 0) > 0;
 
-  const handleFavi = async (e: React.MouseEvent) => {
+  const handleFavi = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!item.id || faviLoading) return;
-    setFaviLoading(true);
-    const res = await faviItem(item.id, isFavi);
-    if (res.success) {
-      const nextFavi = !isFavi;
-      setIsFavi(nextFavi);
-      onFaviChange?.(item.id, nextFavi);
-    } else {
-      toast.error(res.message ?? t('toast.operationFailed'));
-    }
-    setFaviLoading(false);
-  };
-
-  const handleTagClick = (e: React.MouseEvent, tagType: string, tagName: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    navigate(resolveTagUrl(tagType, tagName));
-  };
-
-  const handleAvatarClick = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (item.base) navigate(resolveTagUrl('base', item.base));
+    void toggleFavorite();
   };
 
   const handleCopyName = async (e: React.MouseEvent) => {
@@ -86,22 +61,19 @@ function ItemCardComponent({
   };
 
   return (
-    <motion.div
-      initial={animateEntry ? { opacity: 0, y: 12 } : false}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: Math.min(index * 0.03, 0.3), ease: 'easeOut' }}
-      className="h-full"
+    <div
+      className={cn('h-full', animateEntry && 'motion-safe:animate-item-enter')}
+      style={animateEntry ? { animationDelay: `${Math.min(index * 0.03, 0.3)}s` } : undefined}
     >
       {/* Keep entry staggering separate from hover transitions. */}
-      <motion.div
-        whileHover={{ y: -4 }}
-        transition={{ duration: 0.2, ease: 'easeOut' }}
-        className="h-full"
+      <div
+        className="h-full transition-transform duration-200 ease-out motion-safe:hover:-translate-y-1 motion-reduce:transition-none"
       >
         <Card className="group/item-card flex h-full flex-col overflow-hidden border-border bg-card py-0 gap-0 shadow-sm transition-all duration-300 hover:shadow-md hover:border-border/85">
           {/* Thumbnail area */}
           <Link
             to={`/items/${item.id}`}
+            aria-label={item.title || item.name || t('breadcrumb.itemDetail')}
             className={cn(
               'thumbnail__link @container relative block w-full overflow-hidden bg-muted',
               !hasThumbDimensions && 'aspect-video',
@@ -134,11 +106,10 @@ function ItemCardComponent({
           {/* Content Details */}
           <div className="flex flex-1 flex-col px-3 pt-2 pb-1">
             <div className="flex items-center gap-2">
-              <button
-                type="button"
+              <Link
+                to={item.base ? resolveTagUrl('base', item.base) : '/items'}
                 className="shrink-0 cursor-pointer rounded-full transition-transform duration-200 hover:scale-105"
                 title={baseLabel}
-                onClick={handleAvatarClick}
               >
                 <Avatar className="h-8 w-8 ring-2 ring-background shadow-sm">
                   {avatarUrl && <AvatarImage src={avatarUrl} alt={item.avatar ?? item.base} />}
@@ -149,7 +120,7 @@ function ItemCardComponent({
                     {item.avatar ?? item.base?.slice(0, 3)?.toUpperCase()}
                   </AvatarFallback>
                 </Avatar>
-              </button>
+              </Link>
               <div className="flex h-[2.5rem] flex-1 items-center sm:h-[2.75rem]">
                 <Link
                   to={`/items/${item.id}`}
@@ -167,13 +138,13 @@ function ItemCardComponent({
                     const tagName = getTagName(tag);
                     return (
                       <Badge
+                        asChild
                         key={`${tag.type}-${tag.tagIndex ?? i}`}
                         variant="secondary"
                         title={tagName}
                         className={`flex min-w-0 cursor-pointer items-center rounded-md border-none px-2 py-1 text-xs font-normal transition-all duration-200 hover:scale-[1.02] ${resolveTagColor(tag.type ?? 'tag', tag.index ?? tag.tagIndex ?? i)}`}
-                        onClick={(e) => handleTagClick(e, tag.type ?? 'tag', tagName)}
                       >
-                        <span className="block min-w-0 truncate">{tagName}</span>
+                        <Link to={resolveTagUrl(tag.type ?? 'tag', tagName)}><span className="block min-w-0 truncate">{tagName}</span></Link>
                       </Badge>
                     );
                   })}
@@ -189,9 +160,11 @@ function ItemCardComponent({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive hover:bg-destructive/5"
+                    className="h-9 w-9 shrink-0 text-muted-foreground hover:text-destructive hover:bg-destructive/5 sm:h-7 sm:w-7"
                     onClick={handleFavi}
-                    disabled={faviLoading}
+                    disabled={!item.id || faviLoading}
+                    aria-label={t(isFavi ? 'action.unfavorite' : 'action.favorite')}
+                    aria-pressed={isFavi}
                   >
                     {faviLoading ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -214,7 +187,7 @@ function ItemCardComponent({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:bg-primary/5 hover:text-primary group-hover/name:opacity-100 focus-visible:opacity-100"
+                        className="h-9 w-9 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:bg-primary/5 hover:text-primary group-hover/name:opacity-100 group-focus-within/name:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 sm:h-7 sm:w-7"
                         title={t('action.edit')}
                         aria-label={t('action.edit')}
                         onClick={(e) => {
@@ -238,8 +211,8 @@ function ItemCardComponent({
             </div>
           </div>
         </Card>
-      </motion.div>
-    </motion.div>
+      </div>
+    </div>
   );
 }
 

@@ -9,6 +9,24 @@ const PAGE_SIZE_PREF_KEY = 'lsdb-items-page-size';
 
 const DEFAULT_PAGE_SIZE = 20;
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
+let favoriteVersion = 0;
+const favoriteChanges = new Map<number, { version: number; isFavi: boolean }>();
+
+export const getItemFavoriteVersion = () => favoriteVersion;
+
+// Preserve saves completed after a list request started. Later requests remain
+// authoritative, including favorites changed by another session or client.
+export function reconcileItemListFavorites(result: ApiResult<PageInfo>, startedAt: number): ApiResult<PageInfo> {
+  if (!result.success || !Array.isArray(result.data?.list)) return result;
+  let changed = false;
+  const list = result.data.list.map((item) => {
+    const favorite = item.id === undefined ? undefined : favoriteChanges.get(item.id);
+    if (!favorite || favorite.version <= startedAt || favorite.isFavi === item.isFavi) return item;
+    changed = true;
+    return { ...item, isFavi: favorite.isFavi };
+  });
+  return changed ? { ...result, data: { ...result.data, list } } : result;
+}
 
 export type ItemsViewMode = 'card' | 'list';
 
@@ -202,9 +220,9 @@ export function loadItemsPageCache(
   search = '',
 ): ApiResult<PageInfo> | undefined {
   try {
-    const cachedSearch = localStorage.getItem(SEARCH_PREFIX + locationKey);
+    const cachedSearch = sessionStorage.getItem(SEARCH_PREFIX + locationKey);
     if (cachedSearch !== search) return undefined;
-    const raw = localStorage.getItem(PAGE_PREFIX + locationKey);
+    const raw = sessionStorage.getItem(PAGE_PREFIX + locationKey);
     if (!raw || raw === 'undefined') return undefined;
     const parsed = JSON.parse(raw) as ApiResult<PageInfo>;
     return parsed?.success ? parsed : undefined;
@@ -220,10 +238,37 @@ export function saveItemsPageCache(
 ) {
   if (!data.success) return;
   try {
-    localStorage.setItem(PAGE_PREFIX + locationKey, JSON.stringify(data));
-    localStorage.setItem(SEARCH_PREFIX + locationKey, search);
+    sessionStorage.setItem(PAGE_PREFIX + locationKey, JSON.stringify(data));
+    sessionStorage.setItem(SEARCH_PREFIX + locationKey, search);
   } catch {
-    // localStorage full or unavailable
+    // sessionStorage full or unavailable
+  }
+}
+
+// Favorite changes also affect list snapshots restored from other history entries.
+export function updateItemsPageFavorite(itemId: number, isFavi: boolean) {
+  favoriteChanges.set(itemId, { version: ++favoriteVersion, isFavi });
+  const update = (data: ApiResult<PageInfo>) => ({
+    ...data,
+    data: data.data ? { ...data.data, list: data.data.list.map((item) => item.id === itemId ? { ...item, isFavi } : item) } : undefined,
+  });
+  try {
+    const keys = Array.from({ length: sessionStorage.length }, (_, index) => sessionStorage.key(index));
+    for (const key of keys) {
+      if (!key?.startsWith(PAGE_PREFIX)) continue;
+      try {
+        const data = JSON.parse(sessionStorage.getItem(key) ?? 'null') as ApiResult<PageInfo> | null;
+        if (!data?.success || !Array.isArray(data.data?.list)) continue;
+        // Membership and pagination of favorites-only lists need a fresh query.
+        const search = sessionStorage.getItem(SEARCH_PREFIX + key.slice(PAGE_PREFIX.length)) ?? '';
+        if (data.data.favi || new URLSearchParams(search).get('favi') === 'true') sessionStorage.removeItem(key);
+        else if (data.data.list.some((item) => item.id === itemId)) sessionStorage.setItem(key, JSON.stringify(update(data)));
+      } catch { /* Ignore a malformed snapshot without losing the other entries. */ }
+    }
+  } catch { /* Storage may be unavailable. */ }
+  if (pendingSeed) {
+    if (pendingSeed.data.data?.favi || new URLSearchParams(pendingSeed.search).get('favi') === 'true') pendingSeed = null;
+    else pendingSeed = { ...pendingSeed, data: update(pendingSeed.data) };
   }
 }
 
@@ -235,8 +280,8 @@ let pendingSeed: { search: string; data: ApiResult<PageInfo> } | null = null;
 export function invalidateItemsPageData() {
   pendingSeed = null;
   try {
-    const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
-    keys.forEach((key) => { if (key?.startsWith(PAGE_PREFIX)) localStorage.removeItem(key); });
+    const keys = Array.from({ length: sessionStorage.length }, (_, index) => sessionStorage.key(index));
+    keys.forEach((key) => { if (key?.startsWith(PAGE_PREFIX)) sessionStorage.removeItem(key); });
   } catch { /* storage may be unavailable */ }
 }
 
@@ -267,7 +312,7 @@ export function getItemsMaxScroll(container: HTMLElement): number {
 
 export function loadItemsScrollState(locationKey: string): ItemsScrollState {
   try {
-    const raw = localStorage.getItem(SCROLL_PREFIX + locationKey);
+    const raw = sessionStorage.getItem(SCROLL_PREFIX + locationKey);
     if (raw == null) return { top: 0, ratio: 0 };
     if (raw.startsWith('{')) {
       const parsed = JSON.parse(raw) as Partial<ItemsScrollState>;
@@ -299,23 +344,27 @@ export function saveItemsScroll(
       top: scrollTop,
       ratio: Number.isFinite(ratio) ? ratio : 0,
     };
-    localStorage.setItem(SCROLL_PREFIX + locationKey, JSON.stringify(state));
+    sessionStorage.setItem(SCROLL_PREFIX + locationKey, JSON.stringify(state));
   } catch {
-    // localStorage full or unavailable
+    // sessionStorage full or unavailable
   }
 }
 
 export function clearItemsPageCacheOnUnload() {
-  const keysToRemove: string[] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (
-      key?.startsWith(PAGE_PREFIX) ||
-      key?.startsWith(SCROLL_PREFIX) ||
-      key?.startsWith(SEARCH_PREFIX)
-    ) {
-      keysToRemove.push(key);
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const key = sessionStorage.key(i);
+      if (
+        key?.startsWith(PAGE_PREFIX) ||
+        key?.startsWith(SCROLL_PREFIX) ||
+        key?.startsWith(SEARCH_PREFIX)
+      ) {
+        keysToRemove.push(key);
+      }
     }
+    keysToRemove.forEach((key) => sessionStorage.removeItem(key));
+  } catch {
+    // sessionStorage unavailable
   }
-  keysToRemove.forEach((key) => localStorage.removeItem(key));
 }

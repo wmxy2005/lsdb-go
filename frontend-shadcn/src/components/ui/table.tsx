@@ -1,9 +1,9 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 
-const Table = React.forwardRef<HTMLTableElement, React.ComponentProps<'table'>>(
-  ({ className, ...props }, ref) => (
-    <div className="relative w-full overflow-x-auto">
+const Table = React.forwardRef<HTMLTableElement, React.ComponentProps<'table'> & { busy?: boolean }>(
+  ({ className, busy = false, ...props }, ref) => (
+    <div aria-busy={busy} ref={(node) => { if (node) node.inert = busy; }} className="relative w-full overflow-x-auto">
       <table
         ref={ref}
         className={cn('w-full caption-bottom text-sm', className)}

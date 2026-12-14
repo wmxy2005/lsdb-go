@@ -157,20 +157,23 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
     queryKey: ["command-search", debouncedSearch, itemSearchSort, itemSearchPageSize],
     enabled: open && debouncedSearch.trim().length > 0,
     staleTime: 30_000,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const res = await queryItemList({
         keyword: debouncedSearch.trim(),
         sort: itemSearchSort ?? undefined,
         page: "1",
         pageSize: String(itemSearchPageSize),
         noTrack: "1",
-      })
+      }, signal)
       return res
     },
   })
 
   // Preview shows a compact subset; the full first page is kept for reuse on "view all".
-  const itemResults = searchData?.success ? (searchData.data?.list ?? []).slice(0, 8) : []
+  const itemResults = useMemo(
+    () => (searchData?.success ? (searchData.data?.list ?? []).slice(0, 8) : []),
+    [searchData],
+  )
   const itemTotal = searchData?.success ? (searchData.data?.total ?? 0) : 0
   const hasDebouncedSearch = debouncedSearch.trim().length > 0
 
@@ -260,9 +263,9 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
   }, [search, debouncedSearch, selectableRows.length])
 
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!open) return
+    if (!open) return
 
+    const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "ArrowDown") {
         e.preventDefault()
         if (selectableRows.length === 0) return

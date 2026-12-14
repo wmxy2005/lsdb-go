@@ -1,18 +1,23 @@
 import type { ApiResult, ItemInfo, ItemSearchParams, PageInfo } from '@/api/types';
 import { apiRequest } from '@/api/client';
 import { CONFIG } from '@/constants';
+import { getItemFavoriteVersion, reconcileItemListFavorites } from '@/lib/items-page-cache';
 
-export async function queryItemList(params: ItemSearchParams) {
-  return apiRequest<ApiResult<PageInfo>>(`${CONFIG.apiUrl}/api/items`, {
+export async function queryItemList(params: ItemSearchParams, signal?: AbortSignal) {
+  const startedAt = getItemFavoriteVersion();
+  const result = await apiRequest<ApiResult<PageInfo>>(`${CONFIG.apiUrl}/api/items`, {
     method: 'GET',
     params: params as Record<string, string | undefined>,
+    signal,
   });
+  return reconcileItemListFavorites(result, startedAt);
 }
 
-export async function queryItem(itemId: number, params?: { noTrack?: string }) {
+export async function queryItem(itemId: number, params?: { noTrack?: string }, signal?: AbortSignal) {
   return apiRequest<ApiResult<ItemInfo>>(`${CONFIG.apiUrl}${CONFIG.detailUrl}${itemId}`, {
     method: 'GET',
     params,
+    signal,
   });
 }
 

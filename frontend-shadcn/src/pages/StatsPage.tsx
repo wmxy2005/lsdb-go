@@ -255,9 +255,10 @@ function VisitLogsSection({
   const navigate = useNavigate();
 
   const kindFilter = kind === 'all' ? undefined : (kind as VisitStatKind);
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['visit-logs', userId, kind, range ?? 'all', page, pageSize],
-    queryFn: () => fetchVisitLogs(userId || undefined, kindFilter, range, page, pageSize),
+    queryFn: ({ signal }) =>
+      fetchVisitLogs(userId || undefined, kindFilter, range, page, pageSize, signal),
   });
 
   const logs = data?.success ? data.data : undefined;
@@ -272,7 +273,17 @@ function VisitLogsSection({
       </div>
     );
   }
-  if (!logs || logs.list.length === 0) {
+  if (isError || (data && !data.success) || !logs) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 py-16 text-center text-sm text-muted-foreground">
+        <span>{t('stats.loadError')}</span>
+        <Button variant="outline" size="sm" onClick={() => void refetch()}>
+          {t('common.retry')}
+        </Button>
+      </div>
+    );
+  }
+  if (logs.list.length === 0) {
     return (
       <div className="text-muted-foreground py-16 text-center text-sm">{t('stats.empty')}</div>
     );
@@ -431,7 +442,7 @@ export default function StatsPage() {
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['visit-stats', userId, activeRange],
-    queryFn: () => fetchVisitStats(userId || undefined, rangeFilter),
+    queryFn: ({ signal }) => fetchVisitStats(userId || undefined, rangeFilter, undefined, signal),
   });
 
   const stats = data?.success ? data.data : undefined;
@@ -446,15 +457,20 @@ export default function StatsPage() {
 
   const handleClear = async () => {
     setClearing(true);
-    const res = await clearVisitStats(clearScope === 'all' ? undefined : clearScope);
-    setClearing(false);
-    setClearOpen(false);
-    if (res.success) {
-      toast.success(t('stats.cleared'));
-      void queryClient.invalidateQueries({ queryKey: ['visit-stats'] });
-      void queryClient.invalidateQueries({ queryKey: ['visit-logs'] });
-    } else {
-      toast.error(res.message ?? t('toast.operationFailed'));
+    try {
+      const res = await clearVisitStats(clearScope === 'all' ? undefined : clearScope);
+      setClearOpen(false);
+      if (res.success) {
+        toast.success(t('stats.cleared'));
+        void queryClient.invalidateQueries({ queryKey: ['visit-stats'] });
+        void queryClient.invalidateQueries({ queryKey: ['visit-logs'] });
+      } else {
+        toast.error(res.message ?? t('toast.operationFailed'));
+      }
+    } catch {
+      toast.error(t('toast.apiUnreachable'));
+    } finally {
+      setClearing(false);
     }
   };
 

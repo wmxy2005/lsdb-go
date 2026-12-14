@@ -26,6 +26,8 @@ export function ItemThumbnail({ src, srcW, srcH, rollSrc }: ItemThumbnailProps) 
   const videoRef = useRef<HTMLVideoElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number | null>(null);
+  const previewRequestedRef = useRef(false);
+  const playbackRequestRef = useRef(0);
   const isTouch = useMediaQuery('(hover: none)');
 
   useLayoutEffect(() => {
@@ -41,20 +43,27 @@ export function ItemThumbnail({ src, srcW, srcH, rollSrc }: ItemThumbnailProps) 
   }, [src]);
 
   useEffect(() => {
+    previewRequestedRef.current = false;
+    playbackRequestRef.current++;
     setHovered(false);
     if (rafRef.current != null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
     if (progressRef.current) progressRef.current.style.width = '0%';
-    videoRef.current?.pause();
-    if (rollSrc) {
-      videoRef.current?.load();
+    const video = videoRef.current;
+    video?.pause();
+    // Release the previous source on a prop change. Initial render has no src.
+    if (video?.hasAttribute('src')) {
+      video.removeAttribute('src');
+      video.load();
     }
   }, [rollSrc]);
 
   useEffect(() => {
     return () => {
+      previewRequestedRef.current = false;
+      playbackRequestRef.current++;
       if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
       videoRef.current?.pause();
     };
@@ -63,16 +72,18 @@ export function ItemThumbnail({ src, srcW, srcH, rollSrc }: ItemThumbnailProps) 
   const handleHover = (play: boolean) => {
     const video = videoRef.current;
     if (!video || !rollSrc) return;
-    setHovered(play);
+    previewRequestedRef.current = play;
+    const request = ++playbackRequestRef.current;
     if (rafRef.current != null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
     if (play) {
-      if (video.readyState === HTMLMediaElement.HAVE_NOTHING) {
+      // Bind the source within the user's gesture so touch playback remains allowed.
+      if (video.getAttribute('src') !== rollSrc) {
+        video.setAttribute('src', rollSrc);
         video.load();
       }
-      video.play().catch(() => {});
       const tick = () => {
         const bar = progressRef.current;
         if (bar && video.duration > 0) {
@@ -80,8 +91,17 @@ export function ItemThumbnail({ src, srcW, srcH, rollSrc }: ItemThumbnailProps) 
         }
         rafRef.current = requestAnimationFrame(tick);
       };
-      rafRef.current = requestAnimationFrame(tick);
+      void video.play().then(() => {
+        if (request !== playbackRequestRef.current) return;
+        setHovered(true);
+        rafRef.current = requestAnimationFrame(tick);
+      }).catch(() => {
+        if (request !== playbackRequestRef.current) return;
+        previewRequestedRef.current = false;
+        setHovered(false);
+      });
     } else {
+      setHovered(false);
       video.pause();
       if (progressRef.current) progressRef.current.style.width = '0%';
     }
@@ -91,7 +111,7 @@ export function ItemThumbnail({ src, srcW, srcH, rollSrc }: ItemThumbnailProps) 
     if (!isTouch || !rollSrc) return;
     e.preventDefault();
     e.stopPropagation();
-    handleHover(!hovered);
+    handleHover(!previewRequestedRef.current);
   };
 
   const handleImageLoad = () => {
@@ -169,8 +189,7 @@ export function ItemThumbnail({ src, srcW, srcH, rollSrc }: ItemThumbnailProps) 
             loop
             muted
             playsInline
-            preload="metadata"
-            src={rollSrc}
+            preload="none"
             className="w-full h-full object-cover"
           />
         </div>

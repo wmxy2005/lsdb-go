@@ -20,17 +20,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
-    const res = await authCurrent();
-    if (res.success && res.data) {
-      if (res.data.token) setToken(res.data.token);
-      setUser(res.data);
-    } else {
+    try {
+      const res = await authCurrent();
+      if (res.success && res.data) {
+        if (res.data.token) setToken(res.data.token);
+        setUser(res.data);
+      } else {
+        setUser(null);
+      }
+    } catch {
       setUser(null);
     }
   }, []);
 
   useEffect(() => {
-    refresh().finally(() => setLoading(false));
+    void refresh().finally(() => setLoading(false));
   }, [refresh]);
 
   const login = useCallback(async (username: string, password: string) => {
@@ -59,9 +63,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [login]);
 
   const logout = useCallback(async () => {
-    await authLogout();
-    setToken(null);
-    setUser(null);
+    try {
+      await authLogout();
+    } catch {
+      // Clear local session even if the server request fails.
+    } finally {
+      setToken(null);
+      setUser(null);
+    }
   }, []);
 
   const value = useMemo(

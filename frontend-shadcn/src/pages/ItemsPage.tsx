@@ -30,6 +30,7 @@ import {
   loadItemsViewPreference,
   normalizeItemsPageSizePreference,
   normalizeItemsSort,
+  parseItemsParamsFromSearch,
   resolveItemsParamsWithPreferences,
   saveItemsPageSizePreference,
   saveItemsSortPreference,
@@ -42,7 +43,6 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { SlidersHorizontal, Tag, Filter, Search, RotateCcw, Folder, FolderTree, X, LayoutGrid, List, Plus, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -143,74 +143,51 @@ function FilterChips({ pageInfo }: { pageInfo: PageInfo }) {
     <div className="flex flex-wrap items-center gap-1.5">
       {pageInfo.keyword?.map((kw) => (
         <Badge
+          asChild
           key={`keyword-${kw}`}
           variant="outline"
           className={copyableChipClass}
           title={t('common.clickToCopy')}
-          onClick={() => handleCopy(kw)}
         >
-          {kw}
+          <button type="button" onClick={() => { void handleCopy(kw); }}>{kw}</button>
         </Badge>
       ))}
       {pageInfo.category?.map((cat) => (
         <Badge
+          asChild
           key={`category-${cat}`}
           variant="outline"
           className={`${copyableChipClass} border-red-500/30 text-red-600 dark:text-red-400`}
           title={cat}
-          onClick={() => handleCopy(cat)}
         >
-          {cat}
+          <button type="button" onClick={() => { void handleCopy(cat); }}>{cat}</button>
         </Badge>
       ))}
       {pageInfo.tag?.map((tag) => (
         <Badge
+          asChild
           key={`tag-${tag}`}
           variant="outline"
           className={`${copyableChipClass} border-emerald-500/30 text-emerald-600 dark:text-emerald-400`}
           title={tag}
-          onClick={() => handleCopy(tag)}
         >
-          {tag}
+          <button type="button" onClick={() => { void handleCopy(tag); }}>{tag}</button>
         </Badge>
       ))}
       {pageInfo.subcategory?.map((sub) => (
         <Badge
+          asChild
           key={`subcategory-${sub}`}
           variant="outline"
           className={copyableChipClass}
           title={sub}
-          onClick={() => handleCopy(sub)}
         >
-          {sub}
+          <button type="button" onClick={() => { void handleCopy(sub); }}>{sub}</button>
         </Badge>
       ))}
     </div>
   );
 }
-
-const containerVariants = {
-  hidden: { opacity: 0 },
-  show: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.03,
-    },
-  },
-};
-
-const itemVariants = {
-  hidden: { opacity: 0, y: 8 },
-  show: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      type: 'spring' as const,
-      stiffness: 120,
-      damping: 15,
-    },
-  },
-};
 
 function ItemCardSkeleton() {
   return (
@@ -322,7 +299,18 @@ export default function ItemsPage() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
-  const [params] = useQueryStates(searchParsers, { history: 'push' });
+  const [queryParams] = useQueryStates(searchParsers, { history: 'push' });
+  const params = useMemo(() => {
+    const search = new URLSearchParams(location.search);
+    const routerParams = {
+      ...parseItemsParamsFromSearch(location.search),
+      page: searchParsers.page.parse(search.get('page') ?? '') ?? 1,
+      pageSize: searchParsers.pageSize.parse(search.get('pageSize') ?? '') ?? 20,
+    };
+    // The router and nuqs can publish history updates in separate renders.
+    // Keep the current history key paired with the parameters of that URL.
+    return buildItemsSearch(queryParams) === buildItemsSearch(routerParams) ? queryParams : routerParams;
+  }, [queryParams, location.search]);
   const [sortPreference, setSortPreference] = useState(() => loadItemsSortPreference());
   const [pageSizePreference, setPageSizePreference] = useState(() => loadItemsPageSizePreference());
   const [viewMode, setViewMode] = useState<ItemsViewMode>(() => loadItemsViewPreference());
@@ -411,10 +399,10 @@ export default function ItemsPage() {
     [navigate, urlParams],
   );
 
-  const { data, pageInfo, isLoading, isError, shouldRestoreCache, refetch, persistPageData } =
+  const { data, pageInfo, isLoading, isFetching, isError, shouldRestoreCache, refetch, persistPageData } =
     useItemsPageData(location, urlParams, effectiveSearch);
 
-  const refreshAfterEdit = async () => {
+  const refreshAfterEdit = useCallback(async () => {
     try {
       const result = await refetch();
       if (result.success && result.data) {
@@ -426,7 +414,7 @@ export default function ItemsPage() {
     } catch {
       toast.error(t('toast.operationFailed'));
     }
-  };
+  }, [refetch, urlParams, navigate, t]);
 
   // Remember the last resolved title so re-reads (pagination/filter changes,
   // which briefly clear pageInfo) keep showing it instead of flashing back to
@@ -465,7 +453,7 @@ export default function ItemsPage() {
   const breadcrumbLabel = documentTitleInfo;
   usePageTitle(documentTitle, breadcrumbLabel);
 
-  const isRestoringScroll = useItemsListScroll(scrollKey, !!pageInfo && !isLoading, shouldRestoreCache);
+  const isRestoringScroll = useItemsListScroll(scrollKey, !!pageInfo && !isFetching, shouldRestoreCache);
   // After a restore has run, reveal with a quick fade instead of an instant pop.
   const wasRestoredRef = useRef(false);
   if (isRestoringScroll) wasRestoredRef.current = true;
@@ -478,14 +466,21 @@ export default function ItemsPage() {
           item.id === itemId ? { ...item, isFavi } : item,
         ),
       }));
+      if (urlParams.favi === 'true' && (window.history.state?.key ?? 'default') === location.key) {
+        void refreshAfterEdit();
+      }
     },
-    [persistPageData],
+    [persistPageData, urlParams.favi, location.key, refreshAfterEdit],
   );
 
   const openEdit = useCallback((id: number) => setEditingId(id), []);
 
   if (isError || (data && !data.success)) {
-    return <ErrorState onRetry={() => refetch()} />;
+    return <ErrorState
+      description={data?.errorCode === 'NETWORK_ERROR' ? t('toast.apiUnreachable') : undefined}
+      showLogin={data?.errorCode !== 'NETWORK_ERROR'}
+      onRetry={() => { void refetch(); }}
+    />;
   }
 
   const applyFilter = (updates: Partial<ItemsUrlParams>) => {
@@ -779,7 +774,7 @@ export default function ItemsPage() {
       </div>
 
       {/* Metadata & Related Roles */}
-      {isLoading ? (
+      {isFetching ? (
         <ResultsSummarySkeleton />
       ) : pageInfo ? (
         <div className="flex flex-col gap-3 rounded-xl bg-zinc-50/50 dark:bg-zinc-900/20 px-5 py-3 text-xs border border-border/40 backdrop-blur-sm">
@@ -818,33 +813,25 @@ export default function ItemsPage() {
       ) : null}
 
       {/* Items Results */}
-      {isLoading ? (
+      <div aria-busy={isFetching}
+        ref={(node) => { if (node) node.inert = isFetching; }}>
+      {isFetching ? (
         viewMode === 'list' ? (
-          <motion.div
-            variants={containerVariants}
-            initial="hidden"
-            animate="show"
-            className="flex flex-col gap-2"
-          >
+          <div className="flex flex-col gap-2">
             {Array.from({ length: urlParams.pageSize }).map((_, i) => (
-              <motion.div key={i} variants={itemVariants}>
+              <div key={i}>
                 <ItemListRowSkeleton />
-              </motion.div>
+              </div>
             ))}
-          </motion.div>
+          </div>
         ) : (
-          <motion.div
-            variants={containerVariants}
-            initial="hidden"
-            animate="show"
-            className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
-          >
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
             {Array.from({ length: urlParams.pageSize }).map((_, i) => (
-              <motion.div key={i} variants={itemVariants}>
+              <div key={i}>
                 <ItemCardSkeleton />
-              </motion.div>
+              </div>
             ))}
-          </motion.div>
+          </div>
         )
       ) : !pageInfo?.list?.length ? (
         <div className="rounded-xl border border-border/40 bg-card/30 py-12 backdrop-blur-sm">
@@ -863,6 +850,7 @@ export default function ItemsPage() {
           ))}
         </div>
       )}
+      </div>
 
       {/* Pagination */}
       {!isLoading && pageInfo && (pageInfo.pages ?? 0) > 0 && (

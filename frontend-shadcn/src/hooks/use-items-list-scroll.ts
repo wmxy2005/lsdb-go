@@ -8,6 +8,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const ZERO_SAVE_DELAY_MS = 300;
+const SCROLL_SAVE_THROTTLE_MS = 150;
 const RESTORE_TIMEOUT_MS = 5000;
 const LAYOUT_STABLE_FRAMES = 4;
 // Cap how long the visual cover (page hidden + spinner) may stay up; the
@@ -81,11 +82,38 @@ export function useItemsListScroll(
       hadPositiveScrollRef.current = true;
     }
 
+    let saveTimer: ReturnType<typeof setTimeout> | undefined;
+    let dirty = false;
+
     const persistState = () => {
       if (!saveEnabledRef.current) return;
       if (!canSaveItemsListScroll()) return;
+      dirty = false;
       const state = scrollStateRef.current;
       saveItemsScroll(scrollKey, state.top, state.ratio);
+    };
+
+    const schedulePersist = () => {
+      dirty = true;
+      if (saveTimer !== undefined) return;
+      saveTimer = setTimeout(() => {
+        saveTimer = undefined;
+        if (dirty) persistState();
+      }, SCROLL_SAVE_THROTTLE_MS);
+    };
+
+    const flushPendingPersist = () => {
+      if (saveTimer !== undefined) {
+        clearTimeout(saveTimer);
+        saveTimer = undefined;
+      }
+      if (dirty && !isRestoringRef.current) {
+        persistState();
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushPendingPersist();
     };
 
     const onScroll = () => {
@@ -96,12 +124,15 @@ export function useItemsListScroll(
       if (scrollStateRef.current.top > 0) {
         hadPositiveScrollRef.current = true;
         clearTimeout(zeroSaveTimerRef.current);
-        persistState();
+        schedulePersist();
         return;
       }
 
       if (!hadPositiveScrollRef.current) return;
 
+      dirty = false;
+      clearTimeout(saveTimer);
+      saveTimer = undefined;
       clearTimeout(zeroSaveTimerRef.current);
       zeroSaveTimerRef.current = setTimeout(() => {
         if (!saveEnabledRef.current) return;
@@ -111,9 +142,14 @@ export function useItemsListScroll(
     };
 
     container.addEventListener('scroll', onScroll, { passive: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', flushPendingPersist);
 
     return () => {
       container.removeEventListener('scroll', onScroll);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', flushPendingPersist);
+      clearTimeout(saveTimer);
       clearTimeout(zeroSaveTimerRef.current);
       if (scrollStateRef.current.top > 0 && !isRestoringRef.current) {
         persistState();

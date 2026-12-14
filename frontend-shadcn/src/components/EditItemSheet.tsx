@@ -144,7 +144,7 @@ export function EditItemSheet({
   const isNew = activeItemId <= 0;
   const { data, isLoading } = useQuery({
     queryKey: ["item-edit", activeItemId],
-    queryFn: () => queryItem(activeItemId),
+    queryFn: ({ signal }) => queryItem(activeItemId, { noTrack: "1" }, signal),
     enabled: open && activeItemId > 0,
   });
   const item: ItemInfo | undefined = data?.success ? data.data : undefined;

@@ -1,5 +1,4 @@
 import type { ItemInfo } from '@/api/types';
-import { faviItem } from '@/api/items';
 import { getBaseLabel, getDisplayTags, getTagName } from '@/components/item-display-utils';
 import { LocalFolderMatchBadge } from '@/components/LocalFolderMatchBadge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -7,11 +6,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { resolveBaseColor, resolveTagColor, resolveTagUrl } from '@/lib/resource-url';
-import { motion } from 'framer-motion';
+import { useItemFavorite } from '@/hooks/use-item-favorite';
+import { cn } from '@/lib/utils';
 import { Calendar, Heart, Loader2, Pencil } from 'lucide-react';
-import { memo, useState } from 'react';
+import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
 function ItemListRowComponent({
@@ -23,14 +23,12 @@ function ItemListRowComponent({
 }: {
   item: ItemInfo;
   index?: number;
-  onFaviChange?: (itemId: number, isFavi: boolean) => void;
+  onFaviChange: (itemId: number, isFavi: boolean) => void;
   onEdit?: (itemId: number) => void;
   animateEntry?: boolean;
 }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
-  const [isFavi, setIsFavi] = useState(item.isFavi ?? false);
-  const [faviLoading, setFaviLoading] = useState(false);
+  const { isFavi, faviLoading, toggleFavorite } = useItemFavorite(item.id, item.isFavi, onFaviChange);
 
   const tags = getDisplayTags(item);
   const mobileTags = tags.slice(0, 3);
@@ -38,32 +36,10 @@ function ItemListRowComponent({
   const baseLabel = getBaseLabel(item.base);
   const title = item.title || item.name || '-';
 
-  const handleFavi = async (e: React.MouseEvent) => {
+  const handleFavi = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!item.id || faviLoading) return;
-    setFaviLoading(true);
-    const res = await faviItem(item.id, isFavi);
-    if (res.success) {
-      const nextFavi = !isFavi;
-      setIsFavi(nextFavi);
-      onFaviChange?.(item.id, nextFavi);
-    } else {
-      toast.error(res.message ?? t('toast.operationFailed'));
-    }
-    setFaviLoading(false);
-  };
-
-  const handleTagClick = (e: React.MouseEvent, tagType: string, tagName: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    navigate(resolveTagUrl(tagType, tagName));
-  };
-
-  const handleAvatarClick = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (item.base) navigate(resolveTagUrl('base', item.base));
+    void toggleFavorite();
   };
 
   const handleCopyName = async (e: React.MouseEvent) => {
@@ -83,33 +59,29 @@ function ItemListRowComponent({
       const tagName = getTagName(tag);
       return (
         <Badge
+          asChild
           key={`${tag.type}-${tag.tagIndex ?? tag.index ?? i}-${tagName}`}
           variant="secondary"
           title={tagName}
           className={`max-w-full cursor-pointer rounded-md border-none px-2 py-0.5 text-[11px] font-normal transition-all duration-200 hover:scale-[1.02] ${resolveTagColor(tag.type ?? 'tag', tag.index ?? tag.tagIndex ?? i)}`}
-          onClick={(e) => handleTagClick(e, tag.type ?? 'tag', tagName)}
         >
-          <span className="block min-w-0 truncate">{tagName}</span>
+          <Link to={resolveTagUrl(tag.type ?? 'tag', tagName)}><span className="block min-w-0 truncate">{tagName}</span></Link>
         </Badge>
       );
     });
 
   return (
-    <motion.div
-      initial={animateEntry ? { opacity: 0, y: 8 } : false}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: Math.min(index * 0.02, 0.2), ease: 'easeOut' }}
-      whileHover={{ y: -1 }}
-      className="min-w-0"
+    <div
+      className={cn('min-w-0', animateEntry && 'motion-safe:animate-item-enter')}
+      style={animateEntry ? { animationDelay: `${Math.min(index * 0.02, 0.2)}s` } : undefined}
     >
-      <Card className="group gap-0 overflow-hidden border-border bg-card/90 px-3 py-3 shadow-sm transition-all duration-200 hover:border-border/85 hover:shadow-md sm:px-4">
+      <Card className="group gap-0 overflow-hidden border-border bg-card/90 px-3 py-3 shadow-sm transition-all duration-200 hover:border-border/85 hover:shadow-md motion-safe:hover:-translate-y-px motion-reduce:transition-none sm:px-4">
         <div className="flex min-w-0 flex-col gap-2">
           <div className="flex min-w-0 items-center gap-3">
-            <button
-              type="button"
+            <Link
+              to={item.base ? resolveTagUrl('base', item.base) : '/items'}
               className="shrink-0 cursor-pointer rounded-full transition-transform duration-200 hover:scale-105"
               title={baseLabel}
-              onClick={handleAvatarClick}
             >
               <Avatar className="h-9 w-9 ring-2 ring-background shadow-sm">
                 <AvatarFallback
@@ -119,7 +91,7 @@ function ItemListRowComponent({
                   {item.avatar ?? item.base?.slice(0, 3)?.toUpperCase()}
                 </AvatarFallback>
               </Avatar>
-            </button>
+            </Link>
 
             <Link
               to={`/items/${item.id}`}
@@ -162,7 +134,7 @@ function ItemListRowComponent({
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-6 w-6 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:bg-primary/5 hover:text-primary group-hover/name:opacity-100 focus-visible:opacity-100"
+                      className="h-9 w-9 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:bg-primary/5 hover:text-primary group-hover/name:opacity-100 group-focus-within/name:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 sm:h-6 sm:w-6"
                       title={t('action.edit')}
                       aria-label={t('action.edit')}
                       onClick={(e) => {
@@ -184,9 +156,11 @@ function ItemListRowComponent({
             <Button
               variant="ghost"
               size="icon"
-              className="h-7 w-7 shrink-0 text-muted-foreground hover:bg-destructive/5 hover:text-destructive"
+              className="h-9 w-9 shrink-0 text-muted-foreground hover:bg-destructive/5 hover:text-destructive sm:h-7 sm:w-7"
               onClick={handleFavi}
               disabled={!item.id || faviLoading}
+              aria-label={t(isFavi ? 'action.unfavorite' : 'action.favorite')}
+              aria-pressed={isFavi}
             >
               {faviLoading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -197,7 +171,7 @@ function ItemListRowComponent({
           </div>
         </div>
       </Card>
-    </motion.div>
+    </div>
   );
 }
 

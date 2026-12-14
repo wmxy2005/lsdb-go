@@ -72,7 +72,7 @@ export default function ItemMatchSettingsPage() {
     const row = editTarget.row;
     return { folder: row.folder, itemId: row.item?.id ?? null, item: row.item, filesInside: row.filesInside, modifiedAt: row.modifiedAt };
   }, [editTarget]);
-  const pathsQuery = useQuery({ queryKey: ['items-match-paths'], queryFn: getMatchPaths });
+  const pathsQuery = useQuery({ queryKey: ['items-match-paths'], queryFn: ({ signal }) => getMatchPaths(signal) });
   useEffect(() => {
     if (!pathsQuery.data || pathsQuery.isFetching || pathsQuery.error) return;
     if (pathsBase === null || JSON.stringify(pathsBase) !== JSON.stringify(pathsQuery.data.paths)) {
@@ -130,7 +130,12 @@ export default function ItemMatchSettingsPage() {
     setSelected(new Set());
     updateView({ scanStatus: status, scanKeyword: scanKeyword.trim(), scanPage: 1 });
   };
-  const recordsQuery = useQuery({ queryKey: ['items-match', search, recordPage, recordPageSize], queryFn: () => getMatchRecords(search, recordPage, recordPageSize), enabled: tab === 'existing' });
+  const recordsQuery = useQuery({
+    queryKey: ['items-match', search, recordPage, recordPageSize],
+    queryFn: ({ signal }) => getMatchRecords(search, recordPage, recordPageSize, signal),
+    placeholderData: (previous, query) => query?.queryKey[1] === search ? previous : undefined,
+    enabled: tab === 'existing',
+  });
   useEffect(() => {
     if (recordsQuery.data && !recordsQuery.isFetching && !recordsQuery.error) {
       const lastPage = Math.max(1, Math.ceil(recordsQuery.data.total / recordPageSize));
@@ -383,7 +388,7 @@ export default function ItemMatchSettingsPage() {
             <ClearableInput value={keyword} onChange={(event) => changeKeyword(event.target.value)} disabled={!!busy} placeholder={t('matchSettings.searchPlaceholder')} aria-label={t('matchSettings.searchPlaceholder')} clearLabel={t('common.clear')} />
             {batchMode && <p className="text-xs text-muted-foreground">{t('matchSettings.selectionHint', { count: batchSelected.size })}</p>}
             {errorBlock(recordsQuery.error, () => { if (batchMode) clearBatchSelection(); void recordsQuery.refetch(); })}
-            {recordsQuery.isPending ? <Loader2 className="size-5 animate-spin" /> : <Table className="min-w-[680px]"><TableHeader><TableRow>
+            {recordsQuery.isPending ? <Loader2 role="status" aria-label={t('common.loading')} className="size-5 animate-spin" /> : <Table busy={recordsQuery.isFetching} className="min-w-[680px]"><TableHeader><TableRow>
               {batchMode && <TableHead className="w-10"><input ref={batchCheckboxRef} type="checkbox" className="size-4 accent-primary" checked={allPageSelected} disabled={selectionDisabled || !pageRecords.length} aria-label={t('matchSettings.selectPage')} onChange={(event) => selectPage(event.target.checked)} /></TableHead>}
               <TableHead className="w-16 whitespace-nowrap">{t('matchSettings.rowNumber')}</TableHead><TableHead>{t('matchSettings.folder')}</TableHead><TableHead>{t('matchSettings.item')}</TableHead><TableHead>{t('matchSettings.filesInside')}</TableHead>{!batchMode && <TableHead>{t('matchSettings.actions')}</TableHead>}
             </TableRow></TableHeader><TableBody>

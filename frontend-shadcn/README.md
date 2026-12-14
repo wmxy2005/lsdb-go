@@ -54,6 +54,10 @@ pnpm build   # 产物输出到 dist/
 
 > 本阶段不修改 `build.ps1` 与 `LSDB_FRONTEND_DIST`。部署时需手动将 `dist/` 指向后端静态目录。
 
+## 验证
+
+`npm run test:frontend-priority` 先构建生产产物，再检查首屏 JS 体积和收藏缓存，并在隔离的本机 Chrome 或 Edge 中验证断网重试、收藏同步、分页骨架屏与请求取消、Tabs 滑动指示条（含缩放、换行、语言切换与减少动态效果）、键盘和触屏操作、视频预览及浏览器返回。可通过 `LSDB_TEST_BROWSER` 指定浏览器可执行文件；未找到浏览器时，运行体积和缓存检查并明确跳过交互测试。该测试需要 Node.js 22 或更新版本。
+
 ## 与旧前端关系
 
 - 旧版 [`frontend/`](../frontend/) 保持不变，可独立 `pnpm dev`（端口 8000）

@@ -1,5 +1,6 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import * as React from 'react';
+import { Slot } from '@radix-ui/react-slot';
 import { cn } from '@/lib/utils';
 
 const badgeVariants = cva(
@@ -17,8 +18,9 @@ const badgeVariants = cva(
   },
 );
 
-function Badge({ className, variant, ...props }: React.ComponentProps<'div'> & VariantProps<typeof badgeVariants>) {
-  return <div className={cn(badgeVariants({ variant }), className)} {...props} />;
+function Badge({ className, variant, asChild = false, ...props }: React.ComponentProps<'div'> & VariantProps<typeof badgeVariants> & { asChild?: boolean }) {
+  const Component = asChild ? Slot : 'div';
+  return <Component className={cn(badgeVariants({ variant }), asChild && 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2', className)} {...props} />;
 }
 
 export { Badge, badgeVariants };

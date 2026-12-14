@@ -32,6 +32,7 @@ type ApiRequestOptions = {
   data?: unknown;
   auth?: boolean;
   headers?: Record<string, string>;
+  signal?: AbortSignal;
 };
 
 function buildUrl(path: string, params?: Record<string, string | number | boolean | undefined>) {
@@ -47,7 +48,7 @@ function buildUrl(path: string, params?: Record<string, string | number | boolea
 }
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-  const { method = 'GET', params, data, auth = true, headers: optionHeaders } = options;
+  const { method = 'GET', params, data, auth = true, headers: optionHeaders, signal } = options;
   const headers: Record<string, string> = { ...optionHeaders };
   if (data !== undefined && !(data instanceof FormData)) {
     headers['Content-Type'] = 'application/json';
@@ -60,6 +61,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     method,
     headers,
     credentials: 'include',
+    signal,
     body:
       data === undefined
         ? undefined

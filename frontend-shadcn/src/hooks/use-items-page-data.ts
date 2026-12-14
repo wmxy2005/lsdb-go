@@ -2,6 +2,7 @@ import { queryItemList } from '@/api/items';
 import type { ApiResult, PageInfo } from '@/api/types';
 import {
   clearItemsPageCacheOnUnload,
+  buildItemsSearch,
   getItemsScrollContainer,
   itemsParamsToApiParams,
   loadItemsPageCache,
@@ -49,15 +50,23 @@ export function useItemsPageData(
   navigationTypeRef.current = navigationType;
   const isPopNavigationRef = useRef(false);
   const lastTrackedFilterRef = useRef<string | null>(null);
+  const requestRef = useRef<AbortController | null>(null);
 
   const [data, setData] = useState<ApiResult<PageInfo> | undefined>();
-  const [isLoading, setIsLoading] = useState(true);
+  const [isFetching, setIsFetching] = useState(true);
   const [shouldRestoreCache, setShouldRestoreCache] = useState(false);
   const dataRef = useRef(data);
   dataRef.current = data;
+  const resolvedViewRef = useRef<{ key: string; search: string; filters: string } | null>(null);
+  const filters = buildItemsSearch({ ...urlParams, page: 1, pageSize: 20, sort: null });
+  const setPageData = useCallback((value: ApiResult<PageInfo> | undefined) => {
+    dataRef.current = value;
+    setData(value);
+  }, []);
 
   const pageInfo: PageInfo | undefined = data?.success ? data.data : undefined;
   const isError = !!data && !data.success;
+  const isLoading = isFetching && !pageInfo;
 
   useEffect(() => {
     const onPopState = () => {
@@ -68,14 +77,15 @@ export function useItemsPageData(
   }, []);
 
   useEffect(() => {
-    window.onbeforeunload = clearItemsPageCacheOnUnload;
+    window.addEventListener('beforeunload', clearItemsPageCacheOnUnload);
     return () => {
-      window.onbeforeunload = null;
+      window.removeEventListener('beforeunload', clearItemsPageCacheOnUnload);
     };
   }, []);
 
   useLayoutEffect(() => {
-    let cancelled = false;
+    requestRef.current?.abort();
+    const cancelRequest = () => requestRef.current?.abort();
 
     const fromPopState = isPopNavigationRef.current;
     isPopNavigationRef.current = false;
@@ -86,15 +96,16 @@ export function useItemsPageData(
     if (restore) {
       const stored = loadItemsPageCache(location.key, routerSearch);
       if (stored) {
-        setData(stored);
-        setIsLoading(false);
+        resolvedViewRef.current = { key: location.key, search: routerSearch, filters };
+        setPageData(stored);
+        setIsFetching(false);
         const savedScroll = loadItemsScrollState(`${location.key}${routerSearch}`);
         if (savedScroll.top <= 0 && savedScroll.ratio <= 0) {
           const mainEl = getItemsScrollContainer();
           mainEl?.scrollTo({ top: 0, behavior: 'auto' });
           window.scrollTo({ top: 0, behavior: 'auto' });
         }
-        return;
+        return cancelRequest;
       }
     }
 
@@ -108,17 +119,18 @@ export function useItemsPageData(
       loadItemsPageCache(location.key, routerSearch) ??
       takeItemsPageSeed(routerSearch);
     if (reuse) {
-      setData(reuse);
+      resolvedViewRef.current = { key: location.key, search: routerSearch, filters };
+      setPageData(reuse);
       saveItemsPageCache(location.key, reuse, routerSearch);
-      setIsLoading(false);
+      setIsFetching(false);
       const mainEl = getItemsScrollContainer();
       mainEl?.scrollTo({ top: 0, behavior: 'auto' });
       window.scrollTo({ top: 0, behavior: 'auto' });
-      return;
+      return cancelRequest;
     }
 
-    setIsLoading(true);
-    setData(undefined);
+    setIsFetching(true);
+    if (!dataRef.current?.success || resolvedViewRef.current?.filters !== filters) setPageData(undefined);
     const mainEl = getItemsScrollContainer();
     mainEl?.scrollTo({ top: 0, behavior: 'auto' });
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -132,58 +144,78 @@ export function useItemsPageData(
       !restore && filterKey !== null && filterKey !== lastTrackedFilterRef.current;
     if (shouldTrack) lastTrackedFilterRef.current = filterKey;
 
+    const controller = new AbortController();
+    requestRef.current = controller;
+    const isCurrentRequest = () => !controller.signal.aborted && requestRef.current === controller;
     void queryItemList({
       ...itemsParamsToApiParams(urlParams),
       ...(shouldTrack ? {} : { noTrack: '1' }),
-    }).then((res) => {
-      if (cancelled) return;
-      setData(res);
+    }, controller.signal).then((res) => {
+      if (!isCurrentRequest()) return;
       if (res.success) {
+        resolvedViewRef.current = { key: location.key, search: routerSearch, filters };
         saveItemsPageCache(location.key, res, routerSearch);
       }
-      setIsLoading(false);
+      setPageData(res);
+    }).catch(() => {
+      if (isCurrentRequest()) {
+        setPageData({ success: false, message: 'api unreachable', errorCode: 'NETWORK_ERROR' });
+      }
+    }).finally(() => {
+      if (isCurrentRequest()) setIsFetching(false);
     });
 
-    return () => {
-      cancelled = true;
-    };
-  }, [location.key, routerSearch, urlParams]);
+    return cancelRequest;
+  }, [location.key, routerSearch, urlParams, filters, setPageData]);
 
   const refetch = useCallback(async () => {
-    setIsLoading(true);
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
+    const isCurrentRequest = () => !controller.signal.aborted && requestRef.current === controller;
+    setIsFetching(true);
+    if (!dataRef.current?.success) setPageData(undefined);
     try {
       const res = await queryItemList({
         ...itemsParamsToApiParams(urlParams),
         noTrack: '1',
-      });
-      setData(res);
+      }, controller.signal);
+      if (!isCurrentRequest()) return { success: false };
       if (res.success) {
+        resolvedViewRef.current = { key: location.key, search: routerSearch, filters };
         saveItemsPageCache(location.key, res, routerSearch);
       }
+      setPageData(res);
       return res;
+    } catch {
+      const failure: ApiResult<PageInfo> = { success: false, message: 'api unreachable', errorCode: 'NETWORK_ERROR' };
+      if (isCurrentRequest()) setPageData(failure);
+      return failure;
     } finally {
-      setIsLoading(false);
+      if (isCurrentRequest()) setIsFetching(false);
     }
-  }, [location.key, routerSearch, urlParams]);
+  }, [location.key, routerSearch, urlParams, filters, setPageData]);
 
   const persistPageData = useCallback(
     (updater: (pageInfo: PageInfo) => PageInfo) => {
       const current = dataRef.current;
-      if (!current?.success || !current.data) return;
+      const view = resolvedViewRef.current;
+      if (!current?.success || !current.data || !view) return;
       const updated: ApiResult<PageInfo> = {
         ...current,
         data: updater(current.data),
       };
-      setData(updated);
-      saveItemsPageCache(location.key, updated, routerSearch);
+      setPageData(updated);
+      saveItemsPageCache(view.key, updated, view.search);
     },
-    [location.key, routerSearch],
+    [setPageData],
   );
 
   return {
     data,
     pageInfo,
     isLoading,
+    isFetching,
     isError,
     shouldRestoreCache,
     refetch,

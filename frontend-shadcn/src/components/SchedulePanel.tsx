@@ -30,9 +30,9 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import { LayoutGroup, motion, type Variants } from 'framer-motion';
 import {
   CalendarClock,
   Loader2,
@@ -53,7 +53,7 @@ import {
   AlertCircle,
   Clock,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
@@ -85,38 +85,8 @@ function joinTimeOfDay(hour: string, minute: string) {
   return `${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`;
 }
 
-function SegmentedOption({
-  selected,
-  onClick,
-  children,
-  className,
-}: {
-  selected: boolean;
-  onClick: () => void;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        'relative z-0 h-8 flex-1 rounded-md px-2 text-xs font-semibold transition-colors duration-200',
-        selected ? 'text-primary' : 'text-muted-foreground hover:text-foreground',
-        className,
-      )}
-    >
-      {selected && (
-        <motion.span
-          layoutId="segmented-indicator"
-          className="absolute inset-0 -z-10 rounded-md bg-background shadow-sm ring-1 ring-primary/20"
-          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-        />
-      )}
-      {children}
-    </button>
-  );
-}
+const SEGMENT_TRIGGER_CLASS =
+  'h-8 flex-1 rounded-md px-2 text-xs font-semibold data-[state=active]:text-primary data-[state=inactive]:text-muted-foreground hover:data-[state=inactive]:text-foreground';
 
 function TimeSelectPair({
   hour,
@@ -160,29 +130,6 @@ function TimeSelectPair({
     </div>
   );
 }
-
-const containerVariants: Variants = {
-  hidden: { opacity: 0 },
-  show: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.03,
-    },
-  },
-};
-
-const itemVariants: Variants = {
-  hidden: { opacity: 0, y: 8 },
-  show: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      type: 'spring',
-      stiffness: 300,
-      damping: 24,
-    },
-  },
-};
 
 function getCommandStyle(name: string) {
   switch (name) {
@@ -612,17 +559,16 @@ export function SchedulePanel() {
             </div>
           </div>
         ) : (
-          <motion.div
-            variants={containerVariants}
-            initial="hidden"
-            animate="show"
-            className="grid grid-cols-1 gap-3.5"
-          >
-            {rows.map((row) => {
+          <div className="grid grid-cols-1 gap-3.5">
+            {rows.map((row, index) => {
               const style = getCommandStyle(row.name);
               const IconComponent = style.icon;
               return (
-                <motion.div key={row.id} variants={itemVariants}>
+                <div
+                  key={row.id}
+                  className="motion-safe:animate-item-enter"
+                  style={{ animationDelay: `${Math.min(index * 0.03, 0.3)}s` }}
+                >
                   <Card className="group overflow-hidden border-border/40 bg-card/40 shadow-sm backdrop-blur-sm rounded-xl transition-all duration-200 hover:border-border/80 hover:shadow-md p-4 sm:p-5">
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                       {/* Left Section: Icon, Name, Timing, Params */}
@@ -799,10 +745,10 @@ export function SchedulePanel() {
                       </div>
                     </div>
                   </Card>
-                </motion.div>
+                </div>
               );
             })}
-          </motion.div>
+          </div>
         )}
       </div>
 
@@ -927,38 +873,27 @@ export function SchedulePanel() {
                 <div className="space-y-4">
                   <div className="space-y-1.5">
                     <Label className={FIELD_LABEL}>{t('tool.schedule.kind')}</Label>
-                    <LayoutGroup id="schedule-kind">
-                    <div className="flex h-9 items-center gap-1 rounded-lg border border-border/60 bg-zinc-100/50 p-1 dark:bg-zinc-900/30">
-                      {([
-                        ['once', t('tool.schedule.kindOnce')],
-                        ['cron', t('tool.schedule.kindCron')],
-                      ] as const).map(([value, label]) => {
-                        const selected = form.kind === value;
-                        return (
-                          <button
+                    <Tabs
+                      value={form.kind}
+                      onValueChange={(value) =>
+                        setForm((f) => ({ ...f, kind: value as 'once' | 'cron' }))
+                      }
+                    >
+                      <TabsList className="flex h-9 w-full items-center gap-1 rounded-lg border border-border/60 bg-zinc-100/50 p-1 dark:bg-zinc-900/30">
+                        {([
+                          ['once', t('tool.schedule.kindOnce')],
+                          ['cron', t('tool.schedule.kindCron')],
+                        ] as const).map(([value, label]) => (
+                          <TabsTrigger
                             key={value}
-                            type="button"
-                            onClick={() => setForm((f) => ({ ...f, kind: value }))}
-                            className={cn(
-                              'relative z-0 h-7 flex-1 rounded-md px-2 text-xs font-semibold transition-colors duration-200',
-                              selected
-                                ? 'text-primary'
-                                : 'text-muted-foreground hover:text-foreground',
-                            )}
+                            value={value}
+                            className={cn(SEGMENT_TRIGGER_CLASS, 'h-7')}
                           >
-                            {selected && (
-                              <motion.span
-                                layoutId="schedule-kind-indicator"
-                                className="absolute inset-0 -z-10 rounded-md bg-background shadow-sm ring-1 ring-primary/20"
-                                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                              />
-                            )}
                             {label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    </LayoutGroup>
+                          </TabsTrigger>
+                        ))}
+                      </TabsList>
+                    </Tabs>
                   </div>
 
                   {form.kind === 'once' ? (
@@ -1015,26 +950,31 @@ export function SchedulePanel() {
                     <div className="space-y-4">
                       <div className="space-y-1.5">
                         <Label className={FIELD_LABEL}>{t('tool.schedule.cronPreset')}</Label>
-                        <LayoutGroup id="schedule-cron-preset">
-                        <div className="flex min-h-9 flex-wrap items-center gap-1 rounded-lg border border-border/60 bg-zinc-100/50 p-1 dark:bg-zinc-900/30">
-                          {(
-                            [
-                              ['daily', t('tool.schedule.daily')],
-                              ['weekly', t('tool.schedule.weekly')],
-                              ['monthly', t('tool.schedule.monthly')],
-                              ['custom', t('tool.schedule.cronCustom')],
-                            ] as const
-                          ).map(([value, label]) => (
-                            <SegmentedOption
-                              key={value}
-                              selected={form.cronPreset === value}
-                              onClick={() => setForm((f) => ({ ...f, cronPreset: value }))}
-                            >
-                              {label}
-                            </SegmentedOption>
-                          ))}
-                        </div>
-                        </LayoutGroup>
+                        <Tabs
+                          value={form.cronPreset}
+                          onValueChange={(value) =>
+                            setForm((f) => ({ ...f, cronPreset: value as CronPreset }))
+                          }
+                        >
+                          <TabsList className="flex h-auto min-h-9 w-full flex-wrap items-center gap-1 rounded-lg border border-border/60 bg-zinc-100/50 p-1 dark:bg-zinc-900/30">
+                            {(
+                              [
+                                ['daily', t('tool.schedule.daily')],
+                                ['weekly', t('tool.schedule.weekly')],
+                                ['monthly', t('tool.schedule.monthly')],
+                                ['custom', t('tool.schedule.cronCustom')],
+                              ] as const
+                            ).map(([value, label]) => (
+                              <TabsTrigger
+                                key={value}
+                                value={value}
+                                className={SEGMENT_TRIGGER_CLASS}
+                              >
+                                {label}
+                              </TabsTrigger>
+                            ))}
+                          </TabsList>
+                        </Tabs>
                       </div>
 
                       {form.cronPreset === 'custom' ? (
@@ -1073,22 +1013,25 @@ export function SchedulePanel() {
                             {form.cronPreset === 'weekly' ? (
                               <div className="space-y-1.5 sm:col-span-1">
                                 <Label className={FIELD_LABEL}>{t('tool.schedule.weekday')}</Label>
-                                <LayoutGroup id="schedule-weekday">
-                                <div className="flex h-9 items-center gap-1 rounded-lg border border-border/60 bg-zinc-100/50 p-1 dark:bg-zinc-900/30">
-                                  {['0', '1', '2', '3', '4', '5', '6'].map((d) => (
-                                    <SegmentedOption
-                                      key={d}
-                                      selected={form.weekday === d}
-                                      onClick={() => setForm((f) => ({ ...f, weekday: d }))}
-                                      className="px-0 text-[10px] sm:text-xs"
-                                    >
-                                      <span title={t(`tool.schedule.dow.${d}`)}>
+                                <Tabs
+                                  value={form.weekday}
+                                  onValueChange={(value) =>
+                                    setForm((f) => ({ ...f, weekday: value }))
+                                  }
+                                >
+                                  <TabsList className="flex h-9 w-full items-center gap-1 rounded-lg border border-border/60 bg-zinc-100/50 p-1 dark:bg-zinc-900/30">
+                                    {['0', '1', '2', '3', '4', '5', '6'].map((d) => (
+                                      <TabsTrigger
+                                        key={d}
+                                        value={d}
+                                        title={t(`tool.schedule.dow.${d}`)}
+                                        className={cn(SEGMENT_TRIGGER_CLASS, 'px-0 text-[10px] sm:text-xs')}
+                                      >
                                         {t(`tool.schedule.dowShort.${d}`)}
-                                      </span>
-                                    </SegmentedOption>
-                                  ))}
-                                </div>
-                                </LayoutGroup>
+                                      </TabsTrigger>
+                                    ))}
+                                  </TabsList>
+                                </Tabs>
                               </div>
                             ) : null}
                             {form.cronPreset === 'monthly' ? (

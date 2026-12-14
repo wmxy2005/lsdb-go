@@ -1,3 +1,4 @@
+import { RouteErrorFallback } from '@/components/common/AppErrorBoundary';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { CmdFeatureRoute } from '@/components/CmdFeatureRoute';
 import { MasterLayout } from '@/layouts/MasterLayout';
@@ -23,6 +24,7 @@ const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 export const router = createBrowserRouter([
   {
     path: '/',
+    errorElement: <RouteErrorFallback />,
     children: [
       { index: true, element: <Navigate to="/items" replace /> },
       {

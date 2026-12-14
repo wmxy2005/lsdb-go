@@ -9,10 +9,12 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { usePageTitle } from '@/hooks/use-page-title-context';
 import { resolveTagUrl } from '@/lib/resource-url';
+import { sanitizeHtml } from '@/lib/sanitize-html';
 import { useQuery } from '@tanstack/react-query';
 import { FolderOpen, ChevronLeft, Calendar, Tag, Image as ImageIcon, BookOpen } from 'lucide-react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
 export default function RolePage() {
@@ -23,11 +25,15 @@ export default function RolePage() {
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['role', roleId],
-    queryFn: () => queryRole(roleId),
+    queryFn: ({ signal }) => queryRole(roleId, signal),
     enabled: roleId > 0,
   });
 
   const role = data?.success ? data.data : undefined;
+  const sanitizedRemark = useMemo(
+    () => (role?.remark ? sanitizeHtml(role.remark) : ''),
+    [role?.remark],
+  );
 
   usePageTitle(role?.title ?? t('breadcrumb.roleManagement'), role?.title);
 
@@ -53,9 +59,13 @@ export default function RolePage() {
 
   const handleOpenFolder = async () => {
     const path = `${role.base}/e${role.id}`;
-    const res = await openFolder(path);
-    if (res.success) toast.success(t('toast.openFolderSuccess'));
-    else toast.error(res.message ?? t('toast.openFolderFailed'));
+    try {
+      const res = await openFolder(path);
+      if (res.success) toast.success(t('toast.openFolderSuccess'));
+      else toast.error(res.message ?? t('toast.openFolderFailed'));
+    } catch {
+      toast.error(t('toast.apiUnreachable'));
+    }
   };
 
   return (
@@ -109,13 +119,15 @@ export default function RolePage() {
             const tagName = (name as { value?: string; name?: string }).value ?? (name as { name?: string }).name ?? '';
             return (
               <Badge
+                asChild
                 key={i}
                 variant="outline"
                 className="cursor-pointer text-xs px-3 py-1 rounded-md border-border/60 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 text-zinc-600 dark:text-zinc-300 transition-all duration-200 hover:scale-[1.02]"
-                onClick={() => navigate(resolveTagUrl('tag', tagName))}
               >
-                <Tag className="size-3 mr-1 opacity-70" />
-                {tagName}
+                <Link to={resolveTagUrl('tag', tagName)}>
+                  <Tag className="size-3 mr-1 opacity-70" />
+                  {tagName}
+                </Link>
               </Badge>
             );
           })}
@@ -135,7 +147,7 @@ export default function RolePage() {
             </div>
             <div className="grid grid-cols-3 gap-4 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
               {role.imageList.map((img, i) => (
-                <div key={i} className="group relative aspect-image overflow-hidden rounded-xl border border-border/40 bg-muted shadow-sm transition-all duration-300 hover:shadow-md hover:scale-[1.01]">
+                <div key={i} className="group relative aspect-[3/4] overflow-hidden rounded-xl border border-border/40 bg-muted shadow-sm transition-all duration-300 hover:shadow-md hover:scale-[1.01]">
                   <img
                     src={img.imageSrc ?? img.url}
                     alt={img.name}
@@ -149,7 +161,7 @@ export default function RolePage() {
         )}
 
         {/* Remark Area */}
-        {role.remark && (
+        {sanitizedRemark && (
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">
               <BookOpen className="size-4" />
@@ -159,7 +171,7 @@ export default function RolePage() {
               <CardContent className="p-6">
                 <div
                   className="prose prose-content dark:prose-invert max-w-none text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed overflow-x-auto"
-                  dangerouslySetInnerHTML={{ __html: role.remark }}
+                  dangerouslySetInnerHTML={{ __html: sanitizedRemark }}
                 />
               </CardContent>
             </Card>

@@ -49,6 +49,7 @@
   --sidebar-width-icon: 3rem;
 
   --animate-fade-in-up: fade-in-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  --animate-item-enter: fade-in-up 0.3s ease-out both;
   --animate-fade-in: fade-in 0.3s ease-out forwards;
   --animate-slide-in-up: slide-in-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 

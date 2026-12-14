@@ -23,14 +23,14 @@ export interface ReferencePage {
   pageSize: number;
 }
 
-async function request<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
-  const result = await apiRequest<ApiResult<T>>(`${CONFIG.apiUrl}${path}`, { method, data });
+async function request<T>(path: string, method = 'GET', data?: unknown, signal?: AbortSignal): Promise<T> {
+  const result = await apiRequest<ApiResult<T>>(`${CONFIG.apiUrl}${path}`, { method, data, signal });
   if (!result.success || result.data === undefined) throw new Error(result.message || 'api unreachable');
   return result.data;
 }
 
-export const getReferenceRecords = (keyword: string, page: number, pageSize: number) =>
-  request<ReferencePage>(`/api/items-reference?${new URLSearchParams({ keyword, page: String(page), pageSize: String(pageSize) })}`);
+export const getReferenceRecords = (keyword: string, page: number, pageSize: number, signal?: AbortSignal) =>
+  request<ReferencePage>(`/api/items-reference?${new URLSearchParams({ keyword, page: String(page), pageSize: String(pageSize) })}`, 'GET', undefined, signal);
 export const createReferenceRecord = (itemId: number, referenceId: number) =>
   request<ReferenceRecord>('/api/items-reference', 'POST', { item_id: itemId, reference_id: referenceId });
 export const updateReferenceRecord = (record: ReferenceRecord, referenceId: number) =>
