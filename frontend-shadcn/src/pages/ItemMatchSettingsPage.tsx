@@ -2,12 +2,13 @@ import { deleteMatchRecord, deleteMatchRecords, getMatchFolderStats, getMatchPat
 import { PageHeader } from '@/components/common/PageHeader';
 import { ItemsPagination } from '@/components/ItemsPagination';
 import { ItemMatchEditDialog, type ItemMatchEditInitialValues, type ItemMatchEditValues } from '@/components/edit/ItemMatchEditDialog';
-import { ReferenceItemSummary } from '@/components/ReferenceItemSummary';
+import { ReferenceItemSummary, ReferenceItemSummarySkeleton } from '@/components/ReferenceItemSummary';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ClearableInput } from '@/components/ui/clearable-input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { usePageTitle } from '@/hooks/use-page-title-context';
@@ -28,6 +29,50 @@ import { toast } from 'sonner';
 type ScanRow = { key: string; folder: string; sources: string[]; modifiedAt: string; filesInside: number; item: MatchCandidate | null };
 type MatchEditTarget = { mode: 'scan'; row: ScanRow } | { mode: 'existing'; record: MatchRecord };
 const ROW_ACTION_CLASS = 'opacity-0 pointer-events-none transition-opacity group-hover/match-row:opacity-100 group-hover/match-row:pointer-events-auto group-focus-within/match-row:opacity-100 group-focus-within/match-row:pointer-events-auto [@media(hover:none)]:opacity-100 [@media(hover:none)]:pointer-events-auto';
+
+function MatchScanRowSkeleton() {
+  return (
+    <TableRow aria-hidden="true">
+      <TableCell><Skeleton className="size-4 rounded" /></TableCell>
+      <TableCell>
+        <div className="max-w-72 space-y-1.5 py-1">
+          <Skeleton className="h-4 w-44 max-w-full rounded" />
+          <Skeleton className="h-3 w-36 max-w-full rounded" />
+          <Skeleton className="h-3 w-20 max-w-full rounded" />
+          <Skeleton className="h-3 w-48 max-w-full rounded" />
+        </div>
+      </TableCell>
+      <TableCell><ReferenceItemSummarySkeleton /></TableCell>
+      <TableCell><Skeleton className="h-3.5 w-20 rounded" /></TableCell>
+      <TableCell><Skeleton className="size-8 rounded-md" /></TableCell>
+    </TableRow>
+  );
+}
+
+function MatchRecordRowSkeleton({ batchMode }: { batchMode: boolean }) {
+  return (
+    <TableRow aria-hidden="true">
+      {batchMode && <TableCell><Skeleton className="size-4 rounded" /></TableCell>}
+      <TableCell><Skeleton className="h-3.5 w-6 rounded" /></TableCell>
+      <TableCell>
+        <div className="max-w-72 space-y-1.5 py-1">
+          <Skeleton className="h-4 w-44 max-w-full rounded" />
+          <Skeleton className="h-3 w-36 max-w-full rounded" />
+        </div>
+      </TableCell>
+      <TableCell><ReferenceItemSummarySkeleton /></TableCell>
+      <TableCell><Skeleton className="h-4 w-8 rounded" /></TableCell>
+      {!batchMode && (
+        <TableCell>
+          <div className="flex gap-1">
+            <Skeleton className="size-8 rounded-md" />
+            <Skeleton className="size-8 rounded-md" />
+          </div>
+        </TableCell>
+      )}
+    </TableRow>
+  );
+}
 export default function ItemMatchSettingsPage() {
   const { t, i18n } = useTranslation();
   usePageTitle(t('matchSettings.title'));
@@ -148,6 +193,8 @@ export default function ItemMatchSettingsPage() {
   const [batchDeleting, setBatchDeleting] = useState<MatchRecord[] | null>(null);
   const batchCheckboxRef = useRef<HTMLInputElement>(null);
   const pageRecords = recordsQuery.data?.list ?? [];
+  const existingLoading = recordsQuery.isPending || recordsQuery.isFetching;
+  const scanLoading = busy === 'scan';
   const pageSelectedCount = pageRecords.filter((record) => batchSelected.has(record.id)).length;
   const allPageSelected = pageRecords.length > 0 && pageSelectedCount === pageRecords.length;
   const selectionDisabled = !!busy || recordsQuery.isFetching || !!recordsQuery.error || keyword.trim() !== search;
@@ -323,7 +370,16 @@ export default function ItemMatchSettingsPage() {
           <CardContent className="space-y-3">
             <p className="text-sm text-muted-foreground">{t('matchSettings.pathsHint')}</p>
             {errorBlock(pathsQuery.error, () => { void pathsQuery.refetch(); })}
-            {pathsQuery.isPending ? <Loader2 className="size-5 animate-spin" /> : pathRows.map((row, index) => <div key={row.id} className="flex min-w-0 items-center gap-2">
+            {pathsQuery.isPending ? (
+              <div role="status" aria-label={t('common.loading')} className="space-y-3">
+                {Array.from({ length: 3 }).map((_, index) => (
+                  <div key={index} className="flex min-w-0 items-center gap-2">
+                    <Skeleton className="h-9 min-w-0 flex-1 rounded-md" />
+                    <Skeleton className="size-9 shrink-0 rounded-md" />
+                  </div>
+                ))}
+              </div>
+            ) : pathRows.map((row, index) => <div key={row.id} className="flex min-w-0 items-center gap-2">
               <ClearableInput className="min-w-0 flex-1 text-sm" value={row.value} aria-label={t('matchSettings.pathLabel', { index: index + 1 })} placeholder={t('matchSettings.pathPlaceholder')} clearLabel={t('common.clear')} disabled={!!busy}
                 onChange={(event) => setPathRows((current) => current.map((entry) => entry.id === row.id ? { ...entry, value: event.target.value } : entry))} />
               <Button size="icon" variant="ghost" disabled={!!busy} className="text-destructive" aria-label={t('matchSettings.removePath', { index: index + 1 })} onClick={() => setPathRows((current) => current.filter((entry) => entry.id !== row.id))}><Trash2 className="size-4" /></Button>
@@ -355,7 +411,17 @@ export default function ItemMatchSettingsPage() {
               </Select>
               <ClearableInput className="min-w-0 flex-1" value={scanKeyword} onChange={(event) => changeScanKeyword(event.target.value)} disabled={!!busy || !scan} placeholder={t('matchSettings.scanSearchPlaceholder')} aria-label={t('matchSettings.scanSearchPlaceholder')} clearLabel={t('common.clear')} />
             </div>
-            {scan ? <>
+            {scanLoading ? (
+              <Table busy className="min-w-[680px]">
+                <TableHeader><TableRow>
+                  <TableHead><input type="checkbox" className="size-4 accent-primary" checked={false} disabled aria-label={t('matchSettings.selectAll')} readOnly /></TableHead>
+                  <TableHead>{t('matchSettings.folder')}</TableHead><TableHead>{t('matchSettings.item')}</TableHead><TableHead>{t('matchSettings.reason')}</TableHead><TableHead>{t('matchSettings.actions')}</TableHead>
+                </TableRow></TableHeader>
+                <TableBody>
+                  {Array.from({ length: scanPageSize }).map((_, index) => <MatchScanRowSkeleton key={index} />)}
+                </TableBody>
+              </Table>
+            ) : scan ? <>
               {(scanSearch || scanStatus !== 'all') && <p className="text-xs text-muted-foreground">{t('matchSettings.scanSearchSummary', { count: filteredFolders.length })}</p>}
               <div className="flex gap-2"><Button size="sm" variant="outline" disabled={scanSelectionDisabled || !validRows.length} onClick={() => setSelected(new Set(validRows.map((row) => row.key)))}>{t('matchSettings.selectAll')}</Button><Button size="sm" variant="ghost" disabled={scanSelectionDisabled || selected.size === 0} onClick={() => setSelected(new Set())}>{t('matchSettings.clearSelection')}</Button></div>
               <Table className="min-w-[680px]"><TableHeader><TableRow>
@@ -388,20 +454,24 @@ export default function ItemMatchSettingsPage() {
             <ClearableInput value={keyword} onChange={(event) => changeKeyword(event.target.value)} disabled={!!busy} placeholder={t('matchSettings.searchPlaceholder')} aria-label={t('matchSettings.searchPlaceholder')} clearLabel={t('common.clear')} />
             {batchMode && <p className="text-xs text-muted-foreground">{t('matchSettings.selectionHint', { count: batchSelected.size })}</p>}
             {errorBlock(recordsQuery.error, () => { if (batchMode) clearBatchSelection(); void recordsQuery.refetch(); })}
-            {recordsQuery.isPending ? <Loader2 role="status" aria-label={t('common.loading')} className="size-5 animate-spin" /> : <Table busy={recordsQuery.isFetching} className="min-w-[680px]"><TableHeader><TableRow>
+            <Table busy={existingLoading} className="min-w-[680px]"><TableHeader><TableRow>
               {batchMode && <TableHead className="w-10"><input ref={batchCheckboxRef} type="checkbox" className="size-4 accent-primary" checked={allPageSelected} disabled={selectionDisabled || !pageRecords.length} aria-label={t('matchSettings.selectPage')} onChange={(event) => selectPage(event.target.checked)} /></TableHead>}
               <TableHead className="w-16 whitespace-nowrap">{t('matchSettings.rowNumber')}</TableHead><TableHead>{t('matchSettings.folder')}</TableHead><TableHead>{t('matchSettings.item')}</TableHead><TableHead>{t('matchSettings.filesInside')}</TableHead>{!batchMode && <TableHead>{t('matchSettings.actions')}</TableHead>}
             </TableRow></TableHeader><TableBody>
-              {pageRecords.map((record, index) => <TableRow key={record.id} className="group/match-row" data-state={batchMode && batchSelected.has(record.id) ? 'selected' : undefined}>
-                {batchMode && <TableCell><input type="checkbox" className="size-4 accent-primary" checked={batchSelected.has(record.id)} disabled={selectionDisabled} aria-label={t('matchSettings.selectRecord', { id: record.id })} onChange={(event) => selectRecord(record, event.target.checked)} /></TableCell>}
-                <TableCell className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{(recordPage - 1) * recordPageSize + index + 1}</TableCell><TableCell>{folderCell(record.folder)}<p className="max-w-72 text-xs text-muted-foreground">{t('matchSettings.folderModifiedAt', { time: folderModifiedAt(record.modifiedAt) })}</p></TableCell><TableCell>{itemCell(record.item, record.itemId)}</TableCell><TableCell>{record.filesInside ?? '—'}</TableCell>
-                {!batchMode && <TableCell><div className={`flex gap-1 ${ROW_ACTION_CLASS}`}>
-                  <Button size="icon" variant="ghost" disabled={!!busy} aria-label={t('matchSettings.editRow', { id: record.id })} onClick={() => { setMutationError(null); setEditTarget({ mode: 'existing', record }); }}><Pencil className="size-4" /></Button>
-                  <Button size="icon" variant="ghost" disabled={!!busy} className="text-destructive" aria-label={t('matchSettings.deleteRow', { id: record.id })} onClick={() => { setMutationError(null); setDeleting(record); }}><Trash2 className="size-4" /></Button>
-                </div></TableCell>}
-              </TableRow>)}
-              {!recordsQuery.data?.list.length && <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground">{t('matchSettings.emptyRecords')}</TableCell></TableRow>}
-            </TableBody></Table>}
+              {existingLoading ? Array.from({ length: recordPageSize }).map((_, index) => (
+                <MatchRecordRowSkeleton key={index} batchMode={batchMode} />
+              )) : <>
+                {pageRecords.map((record, index) => <TableRow key={record.id} className="group/match-row" data-state={batchMode && batchSelected.has(record.id) ? 'selected' : undefined}>
+                  {batchMode && <TableCell><input type="checkbox" className="size-4 accent-primary" checked={batchSelected.has(record.id)} disabled={selectionDisabled} aria-label={t('matchSettings.selectRecord', { id: record.id })} onChange={(event) => selectRecord(record, event.target.checked)} /></TableCell>}
+                  <TableCell className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{(recordPage - 1) * recordPageSize + index + 1}</TableCell><TableCell>{folderCell(record.folder)}<p className="max-w-72 text-xs text-muted-foreground">{t('matchSettings.folderModifiedAt', { time: folderModifiedAt(record.modifiedAt) })}</p></TableCell><TableCell>{itemCell(record.item, record.itemId)}</TableCell><TableCell>{record.filesInside ?? '—'}</TableCell>
+                  {!batchMode && <TableCell><div className={`flex gap-1 ${ROW_ACTION_CLASS}`}>
+                    <Button size="icon" variant="ghost" disabled={!!busy} aria-label={t('matchSettings.editRow', { id: record.id })} onClick={() => { setMutationError(null); setEditTarget({ mode: 'existing', record }); }}><Pencil className="size-4" /></Button>
+                    <Button size="icon" variant="ghost" disabled={!!busy} className="text-destructive" aria-label={t('matchSettings.deleteRow', { id: record.id })} onClick={() => { setMutationError(null); setDeleting(record); }}><Trash2 className="size-4" /></Button>
+                  </div></TableCell>}
+                </TableRow>)}
+                {!recordsQuery.data?.list.length && !recordsQuery.error && <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground">{t('matchSettings.emptyRecords')}</TableCell></TableRow>}
+              </>}
+            </TableBody></Table>
             {recordsQuery.data && <ItemsPagination page={recordPage} pageSize={recordPageSize} totalPages={Math.max(1, Math.ceil(recordsQuery.data.total / recordPageSize))} onPageChange={(page) => { if (!busy) updateView({ page }); }} onPageSizeChange={(pageSize) => { if (!busy) updateView({ pageSize, page: 1 }); }} pageSizeOptions={ITEM_MATCH_PAGE_SIZES} />}
           </CardContent>
         </Card>

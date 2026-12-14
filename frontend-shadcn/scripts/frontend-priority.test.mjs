@@ -35,7 +35,7 @@ test('production entry stays below 500 KB and defers motion and English', async 
 // Use an isolated browser profile and a local fixture server; no live backend,
 // installed browser automation package, or personal browser data is needed.
 test('priority interactions in a production browser', { skip: !browserPath, timeout: 60_000 }, async (t) => {
-  const state = { authenticated: true, failItems: true, failFavorite: false, favorite: false, delayFavorite: false, overlapFavorite: null, requests: [], aborted: 0, abortedPaths: [] };
+  const state = { authenticated: true, failItems: true, failFavorite: false, favorite: false, delayFavorite: false, overlapFavorite: null, holdCover: null, requests: [], aborted: 0, abortedPaths: [] };
   const timers = new Set();
   const item = (id) => ({ id, name: 'ABC-123', title: id === 1 ? 'Preview fixture' : `Fresh page ${id}`,
     base: 'video', category: 'example', thumbnail: 'preview.svg', thumbnailW: 320, thumbnailH: 180,
@@ -67,8 +67,8 @@ test('priority interactions in a production browser', { skip: !browserPath, time
       const page = Number(url.searchParams.get('page') || 1);
       const matching = url.pathname === '/api/items-match';
       const label = `${matching ? 'match' : 'reference'}-page-${page}`;
-      const record = matching ? { id: page, itemId: page, folder: label, filesInside: 1, modifiedAt: null, item: { ...item(page), title: label } }
-        : { item_id: page, reference_id: 100 + page, item: { ...item(page), title: label }, reference_item: { ...item(100 + page), title: 'Target' } };
+      const record = matching ? { id: page, itemId: page, folder: label, filesInside: 1, modifiedAt: null, item: { ...item(page), title: label, thumbnail: page === 3 ? 'slow-cover.svg' : 'preview.svg' } }
+        : { item_id: page, reference_id: 100 + page, item: { ...item(page), title: label, thumbnail: page === 3 ? 'slow-cover.svg' : 'preview.svg' }, reference_item: { ...item(100 + page), title: 'Target' } };
       const respond = () => json({ list: [record], total: 60, page, pageSize: 20 });
       if (page !== 2) return respond();
       res.on('close', () => { if (!res.writableEnded) state.abortedPaths.push(url.pathname); });
@@ -102,8 +102,16 @@ test('priority interactions in a production browser', { skip: !browserPath, time
     }
     if (url.pathname === '/api/resource') {
       if (url.searchParams.get('filename') === 'preview.mp4') { res.statusCode = 404; return res.end(); }
-      res.setHeader('Content-Type', 'image/svg+xml');
-      return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#aaa"/></svg>');
+      const sendSvg = () => {
+        if (res.destroyed || res.writableEnded) return;
+        res.setHeader('Content-Type', 'image/svg+xml');
+        res.end('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#aaa"/></svg>');
+      };
+      if (url.searchParams.get('filename') === 'slow-cover.svg' && state.holdCover) {
+        state.holdCover.push(sendSvg);
+        return;
+      }
+      return sendSvg();
     }
     if (url.pathname.startsWith('/api/')) return json({});
     const path = url.pathname.startsWith('/assets/') ? join(dist, 'assets', basename(url.pathname)) : join(dist, 'index.html');
@@ -407,19 +415,30 @@ test('priority interactions in a production browser', { skip: !browserPath, time
       ['/settings/items-match?tab=existing', '/api/items-match', 'match'],
       ['/settings/items-reference', '/api/items-reference', 'reference'],
     ]) {
-      await t.test(`${prefix} pagination keeps old rows inactive and cancels superseded requests`, async () => {
+      await t.test(`${prefix} pagination shows row skeletons, cover placeholders and cancels superseded requests`, async () => {
+        state.holdCover = [];
         await send('Page.navigate', { url: origin + route });
         await waitFor(`document.body.innerText.includes('${prefix}-page-1') && document.querySelector('table')`);
         const pageButton = (page) => `button[aria-label="${en.items.pagination.gotoPage.replace('{{page}}', String(page))}"]`;
         const aborted = state.abortedPaths.filter((path) => path === endpoint).length;
         await click(pageButton(2));
         await waitFor("document.querySelector('table')?.closest('[inert]') !== null && document.querySelector('[aria-busy=true]') !== null");
-        assert.equal(await evaluate(`document.querySelector('table').innerText.includes('${prefix}-page-1')`), true);
+        assert.equal(await evaluate(`document.querySelector('table').innerText.includes('${prefix}-page-1')`), false);
+        assert.equal(await evaluate("document.querySelectorAll('table tbody tr').length"), 20);
+        assert.equal(await evaluate("document.querySelector('table tbody .animate-pulse') !== null"), true);
+        assert.equal(await evaluate("document.querySelector('table tbody .thumbnail__skeleton') !== null"), true);
         assert.equal(await evaluate("getComputedStyle(document.querySelector('table').parentElement).opacity"), '1');
         assert.equal(await evaluate(`document.body.innerText.includes(${JSON.stringify(en.common.loading)})`), false);
         for (let i = 0; i < 100 && !state.requests.some((path) => path.startsWith(endpoint + '?') && /[?&]page=2(?:&|$)/.test(path)); i++) await delay(20);
         await click(pageButton(3));
         await waitFor(`document.querySelector('table').innerText.includes('${prefix}-page-3') && !document.querySelector('[aria-busy=true]')`);
+        await waitFor("document.querySelector('table tbody .thumbnail__skeleton') !== null");
+        assert.equal(await evaluate("document.querySelector('table tbody img[src*=\"slow-cover.svg\"]')?.classList.contains('opacity-0')"), true);
+        const releaseCovers = state.holdCover;
+        state.holdCover = null;
+        for (const release of releaseCovers) release();
+        await waitFor("document.querySelector('table tbody .thumbnail__skeleton') === null");
+        assert.equal(await evaluate("document.querySelector('table tbody img[src*=\"slow-cover.svg\"]')?.classList.contains('opacity-0')"), false);
         for (let i = 0; i < 100 && state.abortedPaths.filter((path) => path === endpoint).length === aborted; i++) await delay(20);
         assert(state.abortedPaths.filter((path) => path === endpoint).length > aborted);
       });

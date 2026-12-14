@@ -1,23 +1,115 @@
 import type { ReferenceItem } from '@/api/item-reference';
 import { getBaseLabel } from '@/components/item-display-utils';
 import { badgeVariants } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
 import { resolveTagColor, resolveUrl } from '@/lib/resource-url';
 import { cn } from '@/lib/utils';
 import { Image as ImageIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
 function ReferenceCover({ src }: { src?: string }) {
-  const [loaded, setLoaded] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const { t } = useTranslation();
+  const imgRef = useRef<HTMLImageElement>(null);
+  const [isLoading, setIsLoading] = useState(Boolean(src));
+  const [isError, setIsError] = useState(false);
+
+  useLayoutEffect(() => {
+    setIsError(false);
+    if (!src) {
+      setIsLoading(false);
+      return;
+    }
+    const img = imgRef.current;
+    if (!img) {
+      setIsLoading(true);
+      return;
+    }
+    if (img.complete) {
+      setIsLoading(false);
+      setIsError(img.naturalWidth === 0);
+    } else {
+      setIsLoading(true);
+    }
+  }, [src]);
+
+  if (!src) {
+    return (
+      <span className="relative flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/50 bg-muted/50 text-muted-foreground/50">
+        <ImageIcon className="size-5" aria-hidden="true" />
+      </span>
+    );
+  }
+
+  if (isError) {
+    return (
+      <span className="relative flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/50 bg-zinc-100 px-1 text-center text-[10px] font-medium leading-tight text-zinc-400 dark:bg-zinc-900 dark:text-zinc-500">
+        {t('common.loadFailed')}
+      </span>
+    );
+  }
+
   return (
-    <span className="relative flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/50 bg-muted/50 text-muted-foreground/50">
-      {(!loaded || failed) && <ImageIcon className="size-5" aria-hidden="true" />}
-      {src && !failed && <img src={src} alt="" loading="lazy" width={96} height={64}
-        className={cn('absolute inset-0 size-full object-cover transition-opacity', loaded ? 'opacity-100' : 'opacity-0')}
-        onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />}
+    <span className="relative block h-16 w-24 shrink-0 overflow-hidden rounded-lg border border-border/50 bg-muted">
+      {isLoading && (
+        <span
+          aria-hidden="true"
+          className="thumbnail__skeleton bg-accent animate-pulse absolute inset-0 block"
+        />
+      )}
+      <img
+        ref={imgRef}
+        src={src}
+        alt=""
+        loading="lazy"
+        width={96}
+        height={64}
+        className={cn(
+          'absolute inset-0 size-full object-cover',
+          isLoading && 'opacity-0',
+        )}
+        onLoad={() => {
+          setIsLoading(false);
+          setIsError(false);
+        }}
+        onError={() => {
+          setIsLoading(false);
+          setIsError(true);
+        }}
+      />
     </span>
+  );
+}
+
+export function ReferenceItemSummarySkeleton({
+  className,
+  interactive = true,
+}: {
+  className?: string;
+  interactive?: boolean;
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(
+        'grid grid-cols-[96px_minmax(0,1fr)] items-start gap-x-3 gap-y-1 py-1',
+        interactive ? 'min-w-[220px] max-w-80' : 'w-full min-w-0',
+        className,
+      )}
+    >
+      <Skeleton className="thumbnail__skeleton relative h-16 w-24 shrink-0 rounded-lg" />
+      <div className="min-w-0 space-y-1.5">
+        <Skeleton className="h-4 w-11/12 rounded" />
+        <Skeleton className="h-4 w-2/3 rounded" />
+        <Skeleton className="h-5 w-24 rounded-md" />
+      </div>
+      <div className="col-span-2 flex items-center gap-1">
+        <Skeleton className="h-5 w-10 rounded" />
+        <Skeleton className="h-5 w-12 rounded" />
+        <Skeleton className="h-5 w-16 rounded" />
+      </div>
+    </div>
   );
 }
 

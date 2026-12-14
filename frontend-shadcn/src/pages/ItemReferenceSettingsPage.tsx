@@ -2,12 +2,13 @@ import { createReferenceRecord, deleteReferenceRecord, deleteReferenceRecords, g
 import { PageHeader } from '@/components/common/PageHeader';
 import { ItemsPagination } from '@/components/ItemsPagination';
 import { ReferenceItemPicker } from '@/components/edit/ReferenceItemPicker';
-import { ReferenceItemSummary } from '@/components/ReferenceItemSummary';
+import { ReferenceItemSummary, ReferenceItemSummarySkeleton } from '@/components/ReferenceItemSummary';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ClearableInput } from '@/components/ui/clearable-input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { usePageTitle } from '@/hooks/use-page-title-context';
 import { useItemReferencePageScroll } from '@/hooks/use-item-reference-page-scroll';
@@ -24,6 +25,25 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
 const ROW_ACTION_CLASS = 'opacity-0 pointer-events-none transition-opacity group-hover/reference-row:opacity-100 group-hover/reference-row:pointer-events-auto group-focus-within/reference-row:opacity-100 group-focus-within/reference-row:pointer-events-auto [@media(hover:none)]:opacity-100 [@media(hover:none)]:pointer-events-auto';
+
+function ReferenceRecordRowSkeleton({ batchMode }: { batchMode: boolean }) {
+  return (
+    <TableRow aria-hidden="true">
+      {batchMode && <TableCell><Skeleton className="size-4 rounded" /></TableCell>}
+      <TableCell><Skeleton className="h-3.5 w-6 rounded" /></TableCell>
+      <TableCell><ReferenceItemSummarySkeleton /></TableCell>
+      <TableCell><ReferenceItemSummarySkeleton /></TableCell>
+      {!batchMode && (
+        <TableCell>
+          <div className="flex gap-1">
+            <Skeleton className="size-8 rounded-md" />
+            <Skeleton className="size-8 rounded-md" />
+          </div>
+        </TableCell>
+      )}
+    </TableRow>
+  );
+}
 
 export default function ItemReferenceSettingsPage() {
   const { t } = useTranslation();
@@ -92,6 +112,7 @@ export default function ItemReferenceSettingsPage() {
   const [batchDeleting, setBatchDeleting] = useState<ReferenceRecord[] | null>(null);
   const allCheckboxRef = useRef<HTMLInputElement>(null);
   const pageRecords = recordsQuery.data?.list ?? [];
+  const recordsLoading = recordsQuery.isPending || recordsQuery.isFetching;
   const pageSelectedCount = pageRecords.filter((record) => selected.has(record.item_id)).length;
   const allPageSelected = pageRecords.length > 0 && pageSelectedCount === pageRecords.length;
   const selectionDisabled = busy || recordsQuery.isFetching || !!recordsQuery.error || keyword.trim() !== search;
@@ -198,26 +219,30 @@ export default function ItemReferenceSettingsPage() {
         <ClearableInput value={keyword} onChange={(event) => changeKeyword(event.target.value)} disabled={busy} placeholder={t('referenceSettings.searchPlaceholder')} aria-label={t('referenceSettings.searchPlaceholder')} clearLabel={t('common.clear')} />
         {batchMode && <p className="text-xs text-muted-foreground">{t('referenceSettings.selectionHint', { count: selected.size })}</p>}
         {recordsQuery.error && <div role="alert" className="flex items-center gap-3 text-sm text-destructive"><span>{apiErrorMessage(t, recordsQuery.error.message, 'toast.operationFailed')}</span><Button variant="outline" size="sm" onClick={() => { void recordsQuery.refetch(); }}>{t('common.retry')}</Button></div>}
-        {recordsQuery.isPending ? <Loader2 role="status" aria-label={t('common.loading')} className="size-5 animate-spin" /> : <Table busy={recordsQuery.isFetching} className="min-w-[680px]">
+        <Table busy={recordsLoading} className="min-w-[680px]">
           <TableHeader><TableRow>
             {batchMode && <TableHead className="w-10"><input ref={allCheckboxRef} type="checkbox" className="size-4 accent-primary" checked={allPageSelected} disabled={selectionDisabled || !pageRecords.length} aria-label={t('referenceSettings.selectPage')} onChange={(event) => selectPage(event.target.checked)} /></TableHead>}
             <TableHead className="w-16 whitespace-nowrap">{t('matchSettings.rowNumber')}</TableHead>
             <TableHead>{t('referenceSettings.source')}</TableHead><TableHead>{t('referenceSettings.target')}</TableHead>{!batchMode && <TableHead>{t('matchSettings.actions')}</TableHead>}
           </TableRow></TableHeader>
           <TableBody>
-            {pageRecords.map((record, index) => <TableRow key={record.item_id} className="group/reference-row" data-state={batchMode && selected.has(record.item_id) ? 'selected' : undefined}>
-              {batchMode && <TableCell><input type="checkbox" className="size-4 accent-primary" checked={selected.has(record.item_id)} disabled={selectionDisabled} aria-label={t('referenceSettings.selectRow', { id: record.item_id })} onChange={(event) => selectRecord(record, event.target.checked)} /></TableCell>}
-              <TableCell className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{(page - 1) * pageSize + index + 1}</TableCell>
-              <TableCell><ReferenceItemSummary item={record.item} id={record.item_id} onNavigate={captureScroll} onCopy={copyName} /></TableCell>
-              <TableCell><ReferenceItemSummary item={record.reference_item} id={record.reference_id} onNavigate={captureScroll} onCopy={copyName} /></TableCell>
-              {!batchMode && <TableCell><div className={`flex gap-1 ${ROW_ACTION_CLASS}`}>
-                <Button size="icon" variant="ghost" disabled={busy || !record.item} aria-label={t('referenceSettings.editRow', { id: record.item_id })} onClick={() => startEdit(record)}><Pencil className="size-4" /></Button>
-                <Button size="icon" variant="ghost" disabled={busy} className="text-destructive" aria-label={t('referenceSettings.deleteRow', { id: record.item_id })} onClick={() => { setDeleting(record); setMutationError(null); }}><Trash2 className="size-4" /></Button>
-              </div></TableCell>}
-            </TableRow>)}
-            {!recordsQuery.data?.list.length && !recordsQuery.error && <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground">{t('referenceSettings.empty')}</TableCell></TableRow>}
+            {recordsLoading ? Array.from({ length: pageSize }).map((_, index) => (
+              <ReferenceRecordRowSkeleton key={index} batchMode={batchMode} />
+            )) : <>
+              {pageRecords.map((record, index) => <TableRow key={record.item_id} className="group/reference-row" data-state={batchMode && selected.has(record.item_id) ? 'selected' : undefined}>
+                {batchMode && <TableCell><input type="checkbox" className="size-4 accent-primary" checked={selected.has(record.item_id)} disabled={selectionDisabled} aria-label={t('referenceSettings.selectRow', { id: record.item_id })} onChange={(event) => selectRecord(record, event.target.checked)} /></TableCell>}
+                <TableCell className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{(page - 1) * pageSize + index + 1}</TableCell>
+                <TableCell><ReferenceItemSummary item={record.item} id={record.item_id} onNavigate={captureScroll} onCopy={copyName} /></TableCell>
+                <TableCell><ReferenceItemSummary item={record.reference_item} id={record.reference_id} onNavigate={captureScroll} onCopy={copyName} /></TableCell>
+                {!batchMode && <TableCell><div className={`flex gap-1 ${ROW_ACTION_CLASS}`}>
+                  <Button size="icon" variant="ghost" disabled={busy || !record.item} aria-label={t('referenceSettings.editRow', { id: record.item_id })} onClick={() => startEdit(record)}><Pencil className="size-4" /></Button>
+                  <Button size="icon" variant="ghost" disabled={busy} className="text-destructive" aria-label={t('referenceSettings.deleteRow', { id: record.item_id })} onClick={() => { setDeleting(record); setMutationError(null); }}><Trash2 className="size-4" /></Button>
+                </div></TableCell>}
+              </TableRow>)}
+              {!recordsQuery.data?.list.length && !recordsQuery.error && <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground">{t('referenceSettings.empty')}</TableCell></TableRow>}
+            </>}
           </TableBody>
-        </Table>}
+        </Table>
         {recordsQuery.data && <ItemsPagination page={page} pageSize={pageSize} totalPages={Math.max(1, Math.ceil(recordsQuery.data.total / pageSize))} onPageChange={(page) => updateView({ page })} onPageSizeChange={(pageSize) => updateView({ pageSize, page: 1 })} pageSizeOptions={ITEM_REFERENCE_PAGE_SIZES} />}
       </CardContent>
     </Card>

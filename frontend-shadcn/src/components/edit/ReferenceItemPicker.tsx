@@ -1,7 +1,7 @@
 import { queryItem, queryItemList } from '@/api/items';
 import type { ReferenceItem } from '@/api/item-reference';
 import type { ItemInfo } from '@/api/types';
-import { ReferenceItemSummary } from '@/components/ReferenceItemSummary';
+import { ReferenceItemSummary, ReferenceItemSummarySkeleton } from '@/components/ReferenceItemSummary';
 import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -177,8 +177,12 @@ export function ReferenceItemPicker({
             {!hasSearch ? (
               <div className="py-5 text-center text-xs text-muted-foreground">{t('edit.reference.searchHint')}</div>
             ) : loading ? (
-              <div role="status" className="flex items-center justify-center gap-2 py-5 text-xs text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" />{t('common.loading')}
+              <div role="status" aria-label={t('common.loading')} className="space-y-1 p-1">
+                {Array.from({ length: 3 }).map((_, index) => (
+                  <div key={index} className="rounded-sm px-2 py-1">
+                    <ReferenceItemSummarySkeleton interactive={false} />
+                  </div>
+                ))}
               </div>
             ) : (
               <>
