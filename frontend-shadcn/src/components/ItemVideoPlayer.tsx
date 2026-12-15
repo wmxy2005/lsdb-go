@@ -11,12 +11,28 @@ import { canUseSystemPlayer, shouldCheckSystemPlayer, systemPlayTarget } from "@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { resolveUrl } from "@/lib/resource-url";
 import { cn } from "@/lib/utils";
-import { Film, Loader2, MonitorPlay, Play } from "lucide-react";
+import { Film, Loader2, Play } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import Player from "xgplayer";
 import "xgplayer/dist/index.min.css";
+
+function PotPlayerIcon({ className }: { className?: string }) {
+  const playPath = "M8.65 7.68c0-.66.72-1.06 1.28-.72l6.94 4.32a.85.85 0 0 1 0 1.44l-6.94 4.32c-.56.34-1.28-.06-1.28-.72V7.68Z";
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("shrink-0", className)}
+    >
+      <circle cx="12" cy="12" r="11.5" fill="#F8D714" />
+      <path d={playPath} fill="#000" fillOpacity="0.12" transform="translate(0 0.45)" />
+      <path d={playPath} fill="#FFFFFF" />
+    </svg>
+  );
+}
 
 function playbackUrl(video: VideoFile) {
   const url = new URL(`${CONFIG.apiUrl}${video.url}`, window.location.origin);
@@ -272,10 +288,11 @@ export function ItemVideoPlayer({ item }: { item: ItemInfo }) {
                   const folder = separator >= 0 ? video.name.slice(0, separator) : "";
                   const target = systemPlayerAvailable ? systemPlayTarget(item, video, CONFIG.apiUrl, window.location.origin) : null;
                   return (
-                    <div key={video.url} className={cn("relative flex items-center rounded-md", selected && "bg-primary/10 text-primary")}>
+                    <div key={video.url} className={cn("relative rounded-md", selected && "bg-primary/10 text-primary")}>
                       <Button variant="ghost"
                         className={cn(
-                          "relative h-auto min-h-14 min-w-0 flex-1 justify-start gap-3 rounded-md px-3 py-2 text-left whitespace-normal",
+                          "relative h-auto min-h-14 w-full min-w-0 justify-start gap-3 rounded-md px-3 py-2 text-left whitespace-normal",
+                          target && "pr-12",
                           selected && "text-primary hover:bg-primary/15 hover:text-primary",
                         )}
                         aria-pressed={selected} title={video.name} onClick={() => selectVideo(video)}>
@@ -288,10 +305,10 @@ export function ItemVideoPlayer({ item }: { item: ItemInfo }) {
                           {folder && <span className="block truncate text-xs font-normal text-muted-foreground">{folder}</span>}
                         </span>
                       </Button>
-                      {target && <Button size="icon" variant="ghost" className="mr-1 size-8 shrink-0" disabled={systemPlaying !== null}
+                      {target && <Button size="icon" variant="ghost" className="absolute right-1.5 top-1/2 z-10 size-7 -translate-y-1/2 rounded-md hover:bg-primary/10 hover:text-primary" disabled={systemPlaying !== null}
                         aria-label={t('itemDetail.video.playSystem', { name: video.name })} title={t('itemDetail.video.playSystem', { name: video.name })}
                         onClick={(event) => { event.stopPropagation(); void playInSystemPlayer(video, target); }}>
-                        {systemPlaying === video.url ? <Loader2 className="size-4 animate-spin" /> : <MonitorPlay className="size-4" />}
+                        {systemPlaying === video.url ? <Loader2 className="size-3.5 animate-spin" /> : <PotPlayerIcon className="size-3.5" />}
                       </Button>}
                     </div>
                   );
