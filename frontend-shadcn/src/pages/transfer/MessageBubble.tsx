@@ -29,22 +29,22 @@ export function MessageBubble({ message }: MessageBubbleProps) {
   const files = messageFiles(message);
 
   return (
-    <div className={cn('flex w-full', isOut ? 'justify-end' : 'justify-start')}>
+    <div className={cn('flex w-full min-w-0', isOut ? 'justify-end' : 'justify-start')}>
       <div className={cn('group flex max-w-[85%] min-w-0 flex-col gap-1', isOut ? 'items-end' : 'items-start')}>
         {message.kind === 'text' ? (
           <div
             className={cn(
-              'min-w-0 rounded-2xl px-3.5 py-2 text-sm shadow-sm',
+              'max-w-full min-w-0 rounded-2xl px-3.5 py-2 text-sm shadow-sm',
               isOut ? 'rounded-br-md bg-primary text-primary-foreground' : 'rounded-bl-md bg-muted text-foreground',
               message.status === 'sending' && 'opacity-70',
             )}
           >
-            <pre className="whitespace-pre-wrap break-words font-sans">{message.text}</pre>
+            <pre className="m-0 max-w-full whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-sans">{message.text}</pre>
           </div>
         ) : (
           <div
             className={cn(
-              'min-w-0 rounded-2xl border p-2.5 shadow-sm',
+              'max-w-full min-w-0 rounded-2xl border p-2.5 shadow-sm',
               isOut ? 'rounded-br-md border-primary/30 bg-primary/5' : 'rounded-bl-md border-border/60 bg-muted/40',
               message.status === 'sending' && 'opacity-70',
             )}

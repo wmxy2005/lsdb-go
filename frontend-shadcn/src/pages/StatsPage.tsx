@@ -36,6 +36,11 @@ import {
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/hooks/use-auth';
+import {
+  useHistoryPageScroll,
+  type HistoryPageScroll,
+  type HistoryPageScrollAdapter,
+} from '@/hooks/use-history-page-scroll';
 import { usePageTitle } from '@/hooks/use-page-title-context';
 import { getResBaseList } from '@/lib/config-store';
 import { buildItemsKeywordSearch } from '@/lib/items-page-cache';
@@ -44,10 +49,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BarElement, CategoryScale, Chart as ChartJS, LinearScale, Tooltip } from 'chart.js';
 import { BarChart3, CalendarDays, Loader2, RotateCcw, Trash2, User } from 'lucide-react';
 import { parseAsInteger, parseAsString, useQueryStates } from 'nuqs';
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Bar } from 'react-chartjs-2';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
@@ -59,6 +64,40 @@ const TAB_VALUES = new Set<string>(KINDS);
 const KIND_FILTER_VALUES = new Set<string>(['all', ...KINDS]);
 
 const RANGE_VALUES = ['all', 'today', '7d', '30d', '90d', '6m', '1y'] as const;
+const STATS_PATH = '/stats';
+const statsScrollStates = new Map<string, HistoryPageScroll>();
+
+function canonicalizeStatsSearch(search: string): string {
+  const params = new URLSearchParams(search);
+  const next = new URLSearchParams();
+  const mode = params.get('mode') === 'logs' ? 'logs' : 'stats';
+  const rawTab = params.get('tab') ?? '';
+  const tab = TAB_VALUES.has(rawTab) ? rawTab : 'keyword';
+  const rawKind = params.get('kind') ?? '';
+  const kind = KIND_FILTER_VALUES.has(rawKind) ? rawKind : 'all';
+  const user = (params.get('user') ?? '').trim();
+  const rawRange = params.get('range') ?? '';
+  const range = (RANGE_VALUES as readonly string[]).includes(rawRange) ? rawRange : '6m';
+  const page = Number(params.get('page'));
+  const size = Number(params.get('size'));
+  if (mode !== 'stats') next.set('mode', mode);
+  if (tab !== 'keyword') next.set('tab', tab);
+  if (kind !== 'all') next.set('kind', kind);
+  if (user && user !== 'me') next.set('user', user);
+  if (range !== '6m') next.set('range', range);
+  if (Number.isSafeInteger(page) && page > 1) next.set('page', String(page));
+  if (Number.isSafeInteger(size) && size > 0 && size !== 20) next.set('size', String(size));
+  return next.size ? `?${next}` : '';
+}
+
+const statsScrollAdapter: HistoryPageScrollAdapter = {
+  pathname: STATS_PATH,
+  canonicalizeSearch: canonicalizeStatsSearch,
+  loadScroll: (key) => statsScrollStates.get(key),
+  saveScroll: (key, value) => {
+    statsScrollStates.set(key, { ...value });
+  },
+};
 
 /** Segmented control styles aligned with ItemsPage resource-type switch. */
 const statsSegmentListClass =
@@ -67,8 +106,8 @@ const statsSegmentTriggerClass =
   'h-7 rounded-md px-3 text-xs font-medium transition-all duration-200 active:scale-95 data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=inactive]:text-muted-foreground hover:data-[state=inactive]:text-foreground';
 
 // View state (stats/logs mode, active tab, kind filter, user selection and
-// logs pagination) lives in the URL (history: replace) so navigating to a
-// visited entry and coming back restores the view without extra history steps.
+// logs pagination) lives in the URL (history: push) so browser back returns to
+// the previous page/view and restores its scroll position.
 const statsViewParsers = {
   mode: parseAsString.withDefault('stats'),
   tab: parseAsString.withDefault('keyword'),
@@ -128,9 +167,11 @@ function formatVisitTimeShort(lastVisitAt?: string | null): string {
 function VisitStatsSection({
   kind,
   entries,
+  onNavigate,
 }: {
   kind: VisitStatKind;
   entries: VisitStatEntry[];
+  onNavigate: () => void;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -206,7 +247,10 @@ function VisitStatsSection({
                 <TableRow
                   key={entry.value}
                   className="cursor-pointer"
-                  onClick={() => navigate(statsEntryUrl(kind, entry.value))}
+                  onClick={() => {
+                    onNavigate();
+                    navigate(statsEntryUrl(kind, entry.value));
+                  }}
                 >
                   <TableCell className="text-muted-foreground">{index + 1}</TableCell>
                   <TableCell className="max-w-0 truncate font-medium">
@@ -235,31 +279,28 @@ function userDisplayName(
 }
 
 function VisitLogsSection({
+  data,
+  isLoading,
+  isError,
+  onRetry,
   userId,
   kind,
-  range,
-  page,
-  pageSize,
   onPageChange,
   onPageSizeChange,
+  onNavigate,
 }: {
+  data: Awaited<ReturnType<typeof fetchVisitLogs>> | undefined;
+  isLoading: boolean;
+  isError: boolean;
+  onRetry: () => void;
   userId: number;
   kind: string;
-  range?: VisitRange;
-  page: number;
-  pageSize: number;
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: number) => void;
+  onNavigate: () => void;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-
-  const kindFilter = kind === 'all' ? undefined : (kind as VisitStatKind);
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['visit-logs', userId, kind, range ?? 'all', page, pageSize],
-    queryFn: ({ signal }) =>
-      fetchVisitLogs(userId || undefined, kindFilter, range, page, pageSize, signal),
-  });
 
   const logs = data?.success ? data.data : undefined;
   const showKindColumn = kind === 'all';
@@ -277,7 +318,7 @@ function VisitLogsSection({
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-16 text-center text-sm text-muted-foreground">
         <span>{t('stats.loadError')}</span>
-        <Button variant="outline" size="sm" onClick={() => void refetch()}>
+        <Button variant="outline" size="sm" onClick={onRetry}>
           {t('common.retry')}
         </Button>
       </div>
@@ -312,7 +353,10 @@ function VisitLogsSection({
               <TableRow
                 key={`${entry.visitedAt}-${entry.kind}-${entry.value}-${index}`}
                 className="cursor-pointer"
-                onClick={() => navigate(statsEntryUrl(entry.kind, entry.value))}
+                onClick={() => {
+                  onNavigate();
+                  navigate(statsEntryUrl(entry.kind, entry.value));
+                }}
               >
                 <TableCell className="text-muted-foreground text-xs">
                   <span className="sm:hidden">{formatVisitTimeShort(entry.visitedAt)}</span>
@@ -424,11 +468,13 @@ export default function StatsPage() {
   const [clearing, setClearing] = useState(false);
   const [clearScope, setClearScope] = useState<'all' | ClearScope>('1y');
   const queryClient = useQueryClient();
+  const location = useLocation();
+  const contentRef = useRef<HTMLDivElement>(null);
   const [
     { mode, tab, kind, user: userParam, range, page: logPage, size: logPageSize },
     setViewParams,
   ] = useQueryStates(statsViewParsers, {
-    history: 'replace',
+    history: 'push',
   });
   const { user: authUser } = useAuth();
   const currentUserId = authUser?.id ?? 0;
@@ -439,11 +485,42 @@ export default function StatsPage() {
   const rangeFilter = activeRange === 'all' ? undefined : (activeRange as VisitRange);
   const userId =
     userParam === 'all' ? 0 : userParam === 'me' ? currentUserId : Number(userParam) || 0;
+  const kindFilter = activeKind === 'all' ? undefined : (activeKind as VisitStatKind);
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isPending, isFetching, isError, refetch } = useQuery({
     queryKey: ['visit-stats', userId, activeRange],
     queryFn: ({ signal }) => fetchVisitStats(userId || undefined, rangeFilter, undefined, signal),
   });
+  const logsQuery = useQuery({
+    queryKey: ['visit-logs', userId, activeKind, rangeFilter ?? 'all', logPage, logPageSize],
+    queryFn: ({ signal }) =>
+      fetchVisitLogs(userId || undefined, kindFilter, rangeFilter, logPage, logPageSize, signal),
+    enabled: activeMode === 'logs',
+  });
+
+  const activeViewKey = useMemo(
+    () =>
+      JSON.stringify([
+        activeMode,
+        activeMode === 'stats' ? activeTab : activeKind,
+        userId,
+        activeRange,
+        activeMode === 'logs' ? logPage : 1,
+        activeMode === 'logs' ? logPageSize : 20,
+      ]),
+    [activeMode, activeTab, activeKind, userId, activeRange, logPage, logPageSize],
+  );
+  const scrollReady =
+    !isPending &&
+    !isFetching &&
+    (activeMode !== 'logs' || (!logsQuery.isPending && !logsQuery.isFetching));
+  const captureScroll = useHistoryPageScroll(
+    statsScrollAdapter,
+    location,
+    activeViewKey,
+    scrollReady,
+    contentRef,
+  );
 
   const stats = data?.success ? data.data : undefined;
 
@@ -480,7 +557,7 @@ export default function StatsPage() {
   };
 
   return (
-    <div className="animate-fade-in-up space-y-6">
+    <div ref={contentRef} className="animate-fade-in-up space-y-6">
       <PageHeader
         title={t('stats.title')}
         description={t('stats.description')}
@@ -578,7 +655,11 @@ export default function StatsPage() {
                   <Tabs value={activeTab} onValueChange={handleTabChange}>
                     {KINDS.map((kind) => (
                       <TabsContent key={kind} value={kind}>
-                        <VisitStatsSection kind={kind} entries={stats.kinds[kind] ?? []} />
+                        <VisitStatsSection
+                          kind={kind}
+                          entries={stats.kinds[kind] ?? []}
+                          onNavigate={captureScroll}
+                        />
                       </TabsContent>
                     ))}
                   </Tabs>
@@ -609,15 +690,17 @@ export default function StatsPage() {
                   {modeSwitch}
                 </div>
                 <VisitLogsSection
+                  data={logsQuery.data}
+                  isLoading={logsQuery.isLoading}
+                  isError={logsQuery.isError}
+                  onRetry={() => void logsQuery.refetch()}
                   userId={userId}
                   kind={activeKind}
-                  range={rangeFilter}
-                  page={logPage}
-                  pageSize={logPageSize}
                   onPageChange={(page) => void setViewParams({ page: page === 1 ? null : page })}
                   onPageSizeChange={(size) =>
                     void setViewParams({ size: size === 20 ? null : size, page: null })
                   }
+                  onNavigate={captureScroll}
                 />
               </div>
             );

@@ -363,9 +363,9 @@ export function ChatPanel({
         <div
           ref={scrollRef}
           onScroll={handleTranscriptScroll}
-          className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6"
+          className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-5 sm:px-6"
         >
-          <div ref={contentRef} className="space-y-3">
+          <div ref={contentRef} className="min-w-0 space-y-3">
             {messages.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-2 py-16 text-center">
                 <MessageSquareText className="size-8 text-muted-foreground/50" />

@@ -300,7 +300,7 @@ export default function ItemReferenceSettingsPage() {
         </SheetHeader>
         <div className="min-h-0 min-w-0 flex-1 space-y-6 overflow-y-auto px-6 py-6">
           <div className="min-w-0 space-y-2">
-            {editing ? <><p className="text-sm font-medium">{t('referenceSettings.source')}</p><ReferenceItemSummary item={editing.item} id={editing.item_id} onNavigate={captureScroll} onCopy={copyName} fullText /></> : <>
+            {editing ? <><p className="text-sm font-medium">{t('referenceSettings.source')}</p><div className="min-w-0 px-3 py-2"><ReferenceItemSummary item={editing.item} id={editing.item_id} onNavigate={captureScroll} onCopy={copyName} fullText /></div></> : <>
               <Label htmlFor="reference-source">{t('referenceSettings.source')}</Label>
               <ReferenceItemPicker id="reference-source" value={sourceId} currentItemId={referenceId ?? 0} onValueChange={setSourceId} active={editOpen} disabled={busy} />
             </>}

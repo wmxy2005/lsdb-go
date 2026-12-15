@@ -2,7 +2,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Switch } from '@/components/ui/switch';
 import type { TransferConversation, TransferMessage } from '@/hooks/use-transfer';
 import { cn } from '@/lib/utils';
@@ -75,8 +74,8 @@ export function ConversationList({
             <p className="text-sm text-muted-foreground">{t('transfer.messages.empty')}</p>
           </div>
         ) : (
-          <ScrollArea className="max-h-[520px] pr-2">
-            <div className="space-y-2">
+          <div className="max-h-[520px] min-w-0 overflow-x-hidden overflow-y-auto pr-1">
+            <div className="min-w-0 space-y-2">
               {conversations.map((conversation) => {
                 const Icon = deviceKindIcon(conversation.peer?.kind);
                 const last = conversation.lastMessage;
@@ -87,7 +86,7 @@ export function ConversationList({
                   <div
                     key={conversation.peerDeviceId}
                     className={cn(
-                      'rounded-lg border transition-colors',
+                      'min-w-0 overflow-hidden rounded-lg border transition-colors',
                       conversation.unread > 0 ? 'border-primary/40 bg-primary/5' : 'border-border/50 bg-background/40',
                     )}
                   >
@@ -134,8 +133,8 @@ export function ConversationList({
                     {/* Last message — full content with actions */}
                     <div className="px-3 pb-3">
                       {last.kind === 'text' ? (
-                        <div className="flex items-start gap-2 rounded-lg bg-muted/40 px-3 py-2">
-                          <pre className="max-h-48 min-w-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words font-sans text-sm">
+                        <div className="flex min-w-0 items-start gap-2 rounded-lg bg-muted/40 px-3 py-2">
+                          <pre className="m-0 max-h-48 min-w-0 flex-1 overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-sans text-sm">
                             {isOut && <span className="text-muted-foreground">{t('transfer.chat.you')}: </span>}
                             {last.text}
                           </pre>
@@ -160,7 +159,7 @@ export function ConversationList({
                 );
               })}
             </div>
-          </ScrollArea>
+          </div>
         )}
       </CardContent>
     </Card>
