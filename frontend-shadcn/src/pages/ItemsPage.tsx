@@ -6,7 +6,7 @@ import { ItemListRow } from '@/components/ItemListRow';
 import { ItemsPagination } from '@/components/ItemsPagination';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
+import { CopyableBadge } from '@/components/CopyableBadge';
 import { Button } from '@/components/ui/button';
 import { ClearableInput, clearNativeInput } from '@/components/ui/clearable-input';
 import { Label } from '@/components/ui/label';
@@ -23,6 +23,7 @@ import { useItemsPageData } from '@/hooks/use-items-page-data';
 import { usePageTitle } from '@/hooks/use-page-title-context';
 import { resBaseLabel, resTypeLabel } from '@/lib/i18n-labels';
 import { cn } from '@/lib/utils';
+import { copyToClipboard } from '@/lib/clipboard';
 import {
   buildItemsSearch,
   loadItemsPageSizePreference,
@@ -129,12 +130,8 @@ function FilterChips({ pageInfo }: { pageInfo: PageInfo }) {
 
   const handleCopy = async (text: string) => {
     if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
-      toast.success(t('toast.copied'));
-    } catch {
-      toast.error(t('toast.operationFailed'));
-    }
+    if (await copyToClipboard(text)) toast.success(t('toast.copied'));
+    else toast.error(t('toast.operationFailed'));
   };
 
   const copyableChipClass = `${filterChipClass} cursor-pointer transition-colors hover:bg-muted`;
@@ -142,48 +139,48 @@ function FilterChips({ pageInfo }: { pageInfo: PageInfo }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {pageInfo.keyword?.map((kw) => (
-        <Badge
-          asChild
+        <CopyableBadge
+          copyText={kw}
           key={`keyword-${kw}`}
           variant="outline"
           className={copyableChipClass}
           title={t('common.clickToCopy')}
         >
           <button type="button" onClick={() => { void handleCopy(kw); }}>{kw}</button>
-        </Badge>
+        </CopyableBadge>
       ))}
       {pageInfo.category?.map((cat) => (
-        <Badge
-          asChild
+        <CopyableBadge
+          copyText={cat}
           key={`category-${cat}`}
           variant="outline"
           className={`${copyableChipClass} border-red-500/30 text-red-600 dark:text-red-400`}
           title={cat}
         >
           <button type="button" onClick={() => { void handleCopy(cat); }}>{cat}</button>
-        </Badge>
+        </CopyableBadge>
       ))}
       {pageInfo.tag?.map((tag) => (
-        <Badge
-          asChild
+        <CopyableBadge
+          copyText={tag}
           key={`tag-${tag}`}
           variant="outline"
           className={`${copyableChipClass} border-emerald-500/30 text-emerald-600 dark:text-emerald-400`}
           title={tag}
         >
           <button type="button" onClick={() => { void handleCopy(tag); }}>{tag}</button>
-        </Badge>
+        </CopyableBadge>
       ))}
       {pageInfo.subcategory?.map((sub) => (
-        <Badge
-          asChild
+        <CopyableBadge
+          copyText={sub}
           key={`subcategory-${sub}`}
           variant="outline"
           className={copyableChipClass}
           title={sub}
         >
           <button type="button" onClick={() => { void handleCopy(sub); }}>{sub}</button>
-        </Badge>
+        </CopyableBadge>
       ))}
     </div>
   );

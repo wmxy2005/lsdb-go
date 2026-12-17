@@ -446,7 +446,7 @@ func (s *ScheduleService) startExecutionForKind(id int64, automatic bool, expect
 	var completionErr error
 	notifyFinished := func(error, string, error) {}
 	task.onFinish = func(output string, runErr error, message string) {
-		completionErr = s.recordExecution(id, task, now, output, runErr, message)
+		completionErr = s.recordExecution(id, task, now, output, runErr)
 		if completionErr != nil {
 			log.Printf("schedule update result id=%d: %v", id, completionErr)
 		} else {
@@ -495,26 +495,29 @@ func commandTaskOutput(task *commandTask, finalOutput string) string {
 	}
 	task.mu.Unlock()
 	logs := strings.Join(lines, "\n")
-	output := strings.TrimSpace(finalOutput)
-	if logs == "" || (output != "" && strings.Contains(output, logs)) {
-		return output
-	}
-	if output == "" || strings.Contains(logs, output) {
+	// The event store is the output already shown by the live console. A runner's
+	// final buffer may format or order it differently; never append it as a replay.
+	if logs != "" {
 		return logs
 	}
-	return logs + "\n" + output
+	return strings.TrimSpace(finalOutput)
 }
 
-func (s *ScheduleService) recordExecution(id int64, task *commandTask, startedAt, output string, runErr error, message string) error {
+func (s *ScheduleService) recordExecution(id int64, task *commandTask, startedAt, output string, runErr error) error {
 	lock := s.executionLock(id)
 	lock.Lock()
 	defer lock.Unlock()
 	status := ScheduleStatusOK
+	message := commandTaskCompleteMessage
 	if runErr != nil {
 		status = ScheduleStatusError
 		var outputErr *CommandOutputError
-		if message != commandTaskCancelledMessage && errors.As(runErr, &outputErr) && outputErr.Err != nil {
+		if isCommandTaskCancelled(task.ctx, runErr) {
+			message = commandTaskCancelledMessage
+		} else if errors.As(runErr, &outputErr) && outputErr.Err != nil {
 			message = outputErr.Err.Error()
+		} else {
+			message = runErr.Error()
 		}
 	}
 	now := s.now().UTC().Format(time.RFC3339)

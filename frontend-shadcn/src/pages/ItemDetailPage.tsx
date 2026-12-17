@@ -8,6 +8,7 @@ import { ReferenceItemSummary } from "@/components/ReferenceItemSummary";
 import { PageActionButton, PageActions } from "@/components/common/PageActions";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Badge } from "@/components/ui/badge";
+import { CopyableBadge } from "@/components/CopyableBadge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -479,14 +480,14 @@ export default function ItemDetailPage() {
               );
             }
             return (
-              <Badge
-                asChild
+              <CopyableBadge
+                copyText={tagName}
                 key={i}
                 variant="secondary"
                 className={`cursor-pointer text-xs px-3 py-1 rounded-md border-none transition-all duration-200 hover:scale-[1.02] ${resolveTagColor(tag.type ?? "tag", tag.index ?? i)}`}
               >
                 <Link to={resolveTagUrl(tag.type ?? "tag", tagName)}><Tag className="size-3 mr-1 opacity-70" />{tagName}</Link>
-              </Badge>
+              </CopyableBadge>
             );
           })}
         </div>

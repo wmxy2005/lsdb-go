@@ -1,4 +1,4 @@
-import { Badge } from '@/components/ui/badge';
+import { CopyableBadge } from '@/components/CopyableBadge';
 import { Button } from '@/components/ui/button';
 import { ClearableInput } from '@/components/ui/clearable-input';
 import { Label } from '@/components/ui/label';
@@ -80,9 +80,11 @@ export function EditTagInput({ label, tags, onChange }: { label: string; tags: s
                 onDragOver={handleDragOver(index)}
                 onDrop={handleDrop(index)}
               >
-                <Badge
+                <CopyableBadge
+                  copyText={tag}
                   variant="secondary"
-                  className="gap-1 pl-1 pr-1 py-0.5 h-6 text-xs rounded-md border-none bg-secondary/80 text-secondary-foreground font-medium transition-all duration-200"
+                  contentClassName="gap-1"
+                  className="pl-1 pr-1 py-0.5 h-6 text-xs rounded-md border-none bg-secondary/80 text-secondary-foreground font-medium transition-all duration-200"
                 >
                   <span
                     draggable
@@ -104,7 +106,7 @@ export function EditTagInput({ label, tags, onChange }: { label: string; tags: s
                   >
                     <X className="size-2.5" />
                   </Button>
-                </Badge>
+                </CopyableBadge>
               </div>
             ))}
           </div>

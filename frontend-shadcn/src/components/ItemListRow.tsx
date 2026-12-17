@@ -2,7 +2,7 @@ import type { ItemInfo } from '@/api/types';
 import { getBaseLabel, getDisplayTags, getTagName } from '@/components/item-display-utils';
 import { LocalFolderMatchBadge } from '@/components/LocalFolderMatchBadge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
+import { CopyableBadge } from '@/components/CopyableBadge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { resolveBaseColor, resolveTagColor, resolveTagUrl } from '@/lib/resource-url';
@@ -58,15 +58,15 @@ function ItemListRowComponent({
     tagItems.map((tag, i) => {
       const tagName = getTagName(tag);
       return (
-        <Badge
-          asChild
+        <CopyableBadge
+          copyText={tagName}
           key={`${tag.type}-${tag.tagIndex ?? tag.index ?? i}-${tagName}`}
           variant="secondary"
           title={tagName}
           className={`max-w-full cursor-pointer rounded-md border-none px-2 py-0.5 text-[11px] font-normal transition-all duration-200 hover:scale-[1.02] ${resolveTagColor(tag.type ?? 'tag', tag.index ?? tag.tagIndex ?? i)}`}
         >
           <Link to={resolveTagUrl(tag.type ?? 'tag', tagName)}><span className="block min-w-0 truncate">{tagName}</span></Link>
-        </Badge>
+        </CopyableBadge>
       );
     });
 

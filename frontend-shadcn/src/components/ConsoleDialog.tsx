@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
+import { getHistoryMessageToAppend, getHistoryOutput } from '@/lib/console-history';
 import { listenToTaskStream, type TaskStreamPayload } from '@/lib/task-stream';
 import { CheckCircle2, LoaderCircle, Maximize2, Minimize2, ServerCrash, Square, TerminalSquare, X } from 'lucide-react';
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
@@ -258,12 +259,13 @@ export function ConsoleDialog({
       next = appendOutputLines(
         next,
         new Date().toLocaleTimeString(),
-        history.output ?? history.message,
+        getHistoryOutput(history.output, history.message, history.status),
         history.output === undefined && history.status === 'error' ? 'error' : undefined,
       );
-      if (history.output !== undefined && history.message && !history.output.includes(history.message)) {
+      const message = getHistoryMessageToAppend(history.output, history.message, history.status);
+      if (message !== undefined) {
         next = appendOutputLines(next, new Date().toLocaleTimeString(),
-          history.message === 'cancelled' ? t('sync.aborted') : history.message,
+          message === 'cancelled' ? t('sync.aborted') : message,
           history.status === 'error' ? 'error' : undefined);
       }
       if (history.status === 'ok') {

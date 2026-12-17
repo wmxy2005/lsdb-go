@@ -2,7 +2,7 @@ import { openFolder } from '@/api/cmd';
 import { queryRole } from '@/api/role';
 import { PageActionButton, PageActions } from '@/components/common/PageActions';
 import { ErrorState } from '@/components/common/ErrorState';
-import { Badge } from '@/components/ui/badge';
+import { CopyableBadge } from '@/components/CopyableBadge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent } from '@/components/ui/card';
@@ -118,8 +118,8 @@ export default function RolePage() {
           {(role.nameList ?? []).map((name, i) => {
             const tagName = (name as { value?: string; name?: string }).value ?? (name as { name?: string }).name ?? '';
             return (
-              <Badge
-                asChild
+              <CopyableBadge
+                copyText={tagName}
                 key={i}
                 variant="outline"
                 className="cursor-pointer text-xs px-3 py-1 rounded-md border-border/60 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 text-zinc-600 dark:text-zinc-300 transition-all duration-200 hover:scale-[1.02]"
@@ -128,7 +128,7 @@ export default function RolePage() {
                   <Tag className="size-3 mr-1 opacity-70" />
                   {tagName}
                 </Link>
-              </Badge>
+              </CopyableBadge>
             );
           })}
         </div>

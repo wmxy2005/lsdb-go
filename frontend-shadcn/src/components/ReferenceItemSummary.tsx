@@ -1,6 +1,7 @@
 import type { ReferenceItem } from '@/api/item-reference';
 import { getBaseLabel } from '@/components/item-display-utils';
 import { badgeVariants } from '@/components/ui/badge';
+import { CopyableBadge } from '@/components/CopyableBadge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { resolveTagColor, resolveUrl } from '@/lib/resource-url';
 import { cn } from '@/lib/utils';
@@ -146,6 +147,15 @@ export function ReferenceItemSummary({ item, id, className, fullText = false, in
     interactive && 'cursor-pointer transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50');
   const badgeClassName = cn(badgeVariants({ variant: 'secondary' }), 'min-w-0 max-w-full rounded px-1.5 py-0.5 text-[10px] font-medium leading-4');
   const textClassName = fullText ? 'whitespace-normal break-words [overflow-wrap:anywhere]' : 'truncate';
+  const renderTag = (text: string, type: string, index = 0) => {
+    const className = cn(badgeClassName, resolveTagColor(type, index));
+    const content = <span className={textClassName}>{text}</span>;
+    return interactive ? (
+      <CopyableBadge key={`${type}-${text}`} copyText={text} title={text} variant="secondary" className={className}>
+        {content}
+      </CopyableBadge>
+    ) : <span key={`${type}-${text}`} title={text} className={className}>{content}</span>;
+  };
 
   return (
     <Container className={cn('grid grid-cols-[96px_minmax(0,1fr)] items-start gap-x-3 gap-y-1 py-1', interactive && !fullText ? 'min-w-[220px] max-w-80' : 'w-full min-w-0', className)}>
@@ -170,12 +180,9 @@ export function ReferenceItemSummary({ item, id, className, fullText = false, in
       </span>
       <span className="col-span-2 flex min-w-0 flex-wrap items-center gap-1">
         <span className="shrink-0 rounded bg-blue-100 px-1.5 py-0.5 font-mono text-[10px] leading-4 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300">#{id}</span>
-        {base && <span title={baseLabel}
-          className={cn(badgeClassName, resolveTagColor('base', 0))}><span className={textClassName}>{baseLabel}</span></span>}
-        {category && <span title={category}
-          className={cn(badgeClassName, resolveTagColor('category', 0))}><span className={textClassName}>{category}</span></span>}
-        {item?.tags?.slice(0, 1).map((tag, index) => <span key={tag} title={tag}
-          className={cn(badgeClassName, resolveTagColor('tag', index))}><span className={textClassName}>{tag}</span></span>)}
+        {base && renderTag(baseLabel, 'base')}
+        {category && renderTag(category, 'category')}
+        {item?.tags?.slice(0, 1).map((tag, index) => renderTag(tag, 'tag', index))}
       </span>
     </Container>
   );

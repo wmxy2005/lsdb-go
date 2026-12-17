@@ -2,6 +2,66 @@
 
 @custom-variant dark (&:is(.dark *));
 
+.copyable-badge__content {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.copyable-badge__content > :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 2px;
+}
+
+.copyable-badge__content > :is(a, button):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.copyable-badge__copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 0;
+  height: 1rem;
+  margin-left: 0;
+  padding: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  cursor: pointer;
+  transition: width 150ms, margin-left 150ms, opacity 150ms;
+}
+
+.copyable-badge:hover > .copyable-badge__copy,
+.copyable-badge:focus-within > .copyable-badge__copy {
+  width: 1rem;
+  margin-left: 0.25rem;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.copyable-badge__copy:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .copyable-badge > .copyable-badge__copy {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .copyable-badge__copy {
+    transition: none;
+  }
+}
+
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);

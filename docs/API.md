@@ -584,6 +584,7 @@ ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated
 - 默认优先获取当前执行，无当前执行时获取最近已完成结果：`{ processId, name, status, startedAt, finishedAt, output, message }`。
 - 查询参数 `completed=true` 仅获取已保存的完成结果，供列表“上次执行时间”入口使用；没有已完成结果时返回 `data: null`，即使任务正在执行也是如此。默认或 `completed=false` 供执行按钮和运行状态入口查看实时输出。
 - `status` 为 `running` / `ok` / `error`；`output` 是完整 stdout/stderr 输出，`message` 是终止摘要，取消时为 `cancelled`。
+- `output` 按实时日志事件顺序保存，保留重复日志；没有实时日志时回退到最终输出。`message` 成功时为 `Command complete`，失败时为实际错误原因，不再包含截断后的日志开头。
 - 未执行过返回 `{ success: true, data: null, errorCode: 0 }`；任务不存在返回 HTTP 404。
 - 每个任务只保存最近一份已结束结果，成功、失败和取消均在执行结束后保存；当前运行信息单独管理。已完成结果不受命令流缓存过期影响，后端重启后仍可读取。
 - 后端启动仅清除遗留运行标记，保留已完成结果和最近执行开始时间，不保存新的中断结果，不恢复旧进程或实时日志。

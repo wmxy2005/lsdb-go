@@ -38,6 +38,7 @@ const (
 )
 
 const commandTaskCancelledMessage = "cancelled"
+const commandTaskCompleteMessage = "Command complete"
 
 type commandTaskEvent struct {
 	Event string
@@ -273,7 +274,7 @@ func (s *CommandService) runCommandTask(task *commandTask) {
 		return
 	}
 
-	doneMessage := "Command complete"
+	doneMessage := commandTaskCompleteMessage
 	if text := strings.TrimSpace(finalOutput); text != "" {
 		doneMessage = text
 	}

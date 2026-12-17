@@ -195,6 +195,15 @@ func TestScheduleExecutionFullReplayPersistenceAndReplacement(t *testing.T) {
 	if err != nil || len(strings.Split(result.Output, "\n")) != 650 {
 		t.Fatalf("persisted output: %#v %v", result, err)
 	}
+	var streamedLines []string
+	for _, event := range events {
+		if event.Event == "log" {
+			streamedLines = append(streamedLines, event.Data.Text)
+		}
+	}
+	if result.Output != strings.Join(streamedLines, "\n") || result.Message != "Command complete" {
+		t.Fatalf("completed result changed live log order or duplicated its prefix: %#v", result)
+	}
 	rows, _ := svc.List()
 	if rows[0].LastOutput != "" || len([]rune(rows[0].LastMessage)) > 201 || rows[0].Running {
 		t.Fatalf("list carries full output: %#v", rows[0])

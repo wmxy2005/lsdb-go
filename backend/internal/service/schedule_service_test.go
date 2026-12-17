@@ -170,7 +170,7 @@ func TestScheduleExecuteWritesLastStatus(t *testing.T) {
 	if err != nil || got == nil {
 		t.Fatalf("get: %v %#v", err, got)
 	}
-	if got.LastStatus != ScheduleStatusOK || got.LastMessage != "ok" || got.LastRunAt == "" {
+	if got.LastStatus != ScheduleStatusOK || got.LastMessage != commandTaskCompleteMessage || got.LastOutput != "ok" || got.LastRunAt == "" {
 		t.Fatalf("got = %#v", got)
 	}
 	if got.OnceDone {
@@ -233,7 +233,7 @@ func TestScheduleRunNowAsync(t *testing.T) {
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		got, _ := repo.Get(row.ID)
-		if got != nil && got.LastStatus == ScheduleStatusOK && got.LastMessage == "ok" && !got.OnceDone {
+		if got != nil && got.LastStatus == ScheduleStatusOK && got.LastMessage == commandTaskCompleteMessage && got.LastOutput == "running" && !got.OnceDone {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)
