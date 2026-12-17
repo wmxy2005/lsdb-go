@@ -86,3 +86,30 @@ func (h *ScheduleHandler) RunNow(c *gin.Context) {
 	}
 	response.OK(c, row)
 }
+
+func (h *ScheduleHandler) Result(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		response.Fail(c, http.StatusBadRequest, 400, "invalid id")
+		return
+	}
+	completedOnly := false
+	if value := c.Query("completed"); value != "" {
+		completedOnly, err = strconv.ParseBool(value)
+		if err != nil {
+			response.Fail(c, http.StatusBadRequest, 400, "invalid completed")
+			return
+		}
+	}
+	var result *service.ScheduleExecutionResult
+	if completedOnly {
+		result, err = h.schedules.CompletedResult(id)
+	} else {
+		result, err = h.schedules.Result(id)
+	}
+	if err != nil {
+		response.FailErr(c, err)
+		return
+	}
+	response.OK(c, result)
+}

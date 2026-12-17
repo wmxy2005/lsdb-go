@@ -65,7 +65,7 @@ func (h *CommandHandler) Stream(c *gin.Context) {
 		return
 	}
 
-	replay, ch, cancel, err := h.commands.SubscribeCommandTask(c.Query("processId"))
+	read, ch, cancel, err := h.commands.SubscribeCommandTaskStream(c.Query("processId"))
 	if err != nil {
 		response.FailErr(c, err)
 		return
@@ -79,12 +79,20 @@ func (h *CommandHandler) Stream(c *gin.Context) {
 	c.Writer.WriteHeaderNow()
 	flusher.Flush()
 
-	for _, event := range replay {
-		if !writeCommandTaskEvent(c, flusher, event) {
-			return
+	cursor := c.GetHeader("Last-Event-ID")
+	writePending := func() bool {
+		for _, event := range read(cursor) {
+			if !writeCommandTaskEvent(c, flusher, event) {
+				return false
+			}
+			cursor = event.ID()
+			if event.Event == "done" || event.Event == "error" {
+				return false
+			}
 		}
+		return true
 	}
-	if ch == nil {
+	if !writePending() || ch == nil {
 		return
 	}
 
@@ -92,11 +100,8 @@ func (h *CommandHandler) Stream(c *gin.Context) {
 		select {
 		case <-c.Request.Context().Done():
 			return
-		case event, ok := <-ch:
-			if !ok {
-				return
-			}
-			if !writeCommandTaskEvent(c, flusher, event) {
+		case _, ok := <-ch:
+			if !writePending() || !ok {
 				return
 			}
 		}

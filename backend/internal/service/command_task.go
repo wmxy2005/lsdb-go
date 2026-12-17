@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -53,6 +54,9 @@ type commandTask struct {
 	nextEvent uint64
 	ctx       context.Context
 	cancelFn  context.CancelFunc
+	keepAll   bool
+	onFinish  func(string, error, string)
+	onSettled func()
 
 	mu          sync.Mutex
 	status      commandTaskStatus
@@ -63,6 +67,15 @@ type commandTask struct {
 }
 
 func (s *CommandService) StartCommandTask(name, path string, syncArgs SyncArgs) (*CommandTaskStartResult, error) {
+	task, err := s.prepareCommandTask(name, path, syncArgs)
+	if err != nil {
+		return nil, err
+	}
+	s.launchCommandTask(task)
+	return &CommandTaskStartResult{ProcessID: task.processID}, nil
+}
+
+func (s *CommandService) prepareCommandTask(name, path string, syncArgs SyncArgs) (*commandTask, error) {
 	inv, err := s.prepareInvocation(name, path, syncArgs)
 	if err != nil {
 		return nil, err
@@ -82,13 +95,20 @@ func (s *CommandService) StartCommandTask(name, path string, syncArgs SyncArgs) 
 		updatedAt:   s.now(),
 	}
 
+	return task, nil
+}
+
+func (s *CommandService) launchCommandTask(task *commandTask) {
 	s.tasksMu.Lock()
-	s.tasks[processID] = task
+	s.tasks[task.processID] = task
 	s.tasksMu.Unlock()
-
 	go s.runCommandTask(task)
+}
 
-	return &CommandTaskStartResult{ProcessID: processID}, nil
+func (s *CommandService) forgetCommandTask(processID string) {
+	s.tasksMu.Lock()
+	delete(s.tasks, processID)
+	s.tasksMu.Unlock()
 }
 
 // StartSyncTask keeps the previous sync-only entry point as a thin wrapper.
@@ -137,6 +157,10 @@ func (s *CommandService) SubscribeCommandTask(processID string) ([]commandTaskEv
 		return nil, nil, nil, ErrCommandTaskNotFound
 	}
 
+	return subscribeCommandTask(task)
+}
+
+func subscribeCommandTask(task *commandTask) ([]commandTaskEvent, <-chan commandTaskEvent, func(), error) {
 	task.mu.Lock()
 	defer task.mu.Unlock()
 
@@ -159,12 +183,51 @@ func (s *CommandService) SubscribeCommandTask(processID string) ([]commandTaskEv
 	return replay, ch, cancel, nil
 }
 
+// Notifications wake the reader; the task's event store is the source of truth.
+// Capturing the task keeps an existing stream usable when a later run evicts it.
+func (s *CommandService) SubscribeCommandTaskStream(processID string) (func(string) []CommandTaskEvent, <-chan CommandTaskEvent, func(), error) {
+	processID = strings.TrimSpace(processID)
+	if processID == "" {
+		return nil, nil, nil, ErrMissingProcessID
+	}
+	s.cleanupExpiredTasks()
+	s.tasksMu.Lock()
+	task := s.tasks[processID]
+	s.tasksMu.Unlock()
+	if task == nil {
+		return nil, nil, nil, ErrCommandTaskNotFound
+	}
+	_, ch, cancel, err := subscribeCommandTask(task)
+	read := func(afterID string) []CommandTaskEvent {
+		task.mu.Lock()
+		defer task.mu.Unlock()
+		var sequence uint64
+		prefix := task.processID + "-"
+		if strings.HasPrefix(afterID, prefix) {
+			sequence, _ = strconv.ParseUint(strings.TrimPrefix(afterID, prefix), 10, 64)
+		}
+		first := 0
+		for first < len(task.events) {
+			id, _ := strconv.ParseUint(strings.TrimPrefix(task.events[first].ID(), prefix), 10, 64)
+			if id > sequence {
+				break
+			}
+			first++
+		}
+		return append([]CommandTaskEvent(nil), task.events[first:]...)
+	}
+	return read, ch, cancel, err
+}
+
 // SubscribeSyncTask is an alias for SubscribeCommandTask.
 func (s *CommandService) SubscribeSyncTask(processID string) ([]commandTaskEvent, <-chan commandTaskEvent, func(), error) {
 	return s.SubscribeCommandTask(processID)
 }
 
 func (s *CommandService) runCommandTask(task *commandTask) {
+	if task.onSettled != nil {
+		defer task.onSettled()
+	}
 	defer func() {
 		task.mu.Lock()
 		if task.cancelFn != nil {
@@ -200,6 +263,9 @@ func (s *CommandService) runCommandTask(task *commandTask) {
 			statusLabel = "cancelled"
 		}
 		log.Printf("cmd task %s processId=%s name=%s message=%s", statusLabel, task.processID, task.name, message)
+		if task.onFinish != nil {
+			task.onFinish(finalOutput, err, message)
+		}
 		s.finishCommandTask(task, commandTaskError, "error", SyncStreamEvent{
 			Time:    s.now().Format("15:04:05"),
 			Message: message,
@@ -212,6 +278,9 @@ func (s *CommandService) runCommandTask(task *commandTask) {
 		doneMessage = text
 	}
 	log.Printf("cmd task done processId=%s name=%s message=%s", task.processID, task.name, doneMessage)
+	if task.onFinish != nil {
+		task.onFinish(finalOutput, nil, doneMessage)
+	}
 	s.finishCommandTask(task, commandTaskDone, "done", SyncStreamEvent{
 		Time:    s.now().Format("15:04:05"),
 		Message: doneMessage,
@@ -233,21 +302,19 @@ func isCommandTaskCancelled(ctx context.Context, err error) bool {
 }
 
 func (s *CommandService) publishCommandTaskEvent(task *commandTask, eventType string, data SyncStreamEvent) {
+	task.mu.Lock()
+	defer task.mu.Unlock()
 	event := commandTaskEvent{
 		Event: eventType,
 		Data:  data,
 	}.withID(task.nextEventID())
 
-	task.mu.Lock()
 	task.events = append(task.events, event)
-	if len(task.events) > s.taskBufferLimit {
+	if !task.keepAll && len(task.events) > s.taskBufferLimit {
 		task.events = append([]commandTaskEvent(nil), task.events[len(task.events)-s.taskBufferLimit:]...)
 	}
 	task.updatedAt = s.now()
-	subscribers := taskSubscriberList(task.subscribers)
-	task.mu.Unlock()
-
-	for _, ch := range subscribers {
+	for ch := range task.subscribers {
 		select {
 		case ch <- event:
 		default:
@@ -256,30 +323,28 @@ func (s *CommandService) publishCommandTaskEvent(task *commandTask, eventType st
 }
 
 func (s *CommandService) finishCommandTask(task *commandTask, status commandTaskStatus, eventType string, data SyncStreamEvent) {
+	task.mu.Lock()
+	defer task.mu.Unlock()
 	event := commandTaskEvent{
 		Event: eventType,
 		Data:  data,
 	}.withID(task.nextEventID())
 
-	task.mu.Lock()
 	task.status = status
 	task.finishedAt = s.now()
 	task.updatedAt = task.finishedAt
 	task.events = append(task.events, event)
-	if len(task.events) > s.taskBufferLimit {
+	if !task.keepAll && len(task.events) > s.taskBufferLimit {
 		task.events = append([]commandTaskEvent(nil), task.events[len(task.events)-s.taskBufferLimit:]...)
 	}
-	subscribers := taskSubscriberList(task.subscribers)
-	task.subscribers = make(map[chan commandTaskEvent]struct{})
-	task.mu.Unlock()
-
-	for _, ch := range subscribers {
+	for ch := range task.subscribers {
 		select {
 		case ch <- event:
 		default:
 		}
 		close(ch)
 	}
+	task.subscribers = make(map[chan commandTaskEvent]struct{})
 }
 
 func (s *CommandService) cleanupExpiredTasks() {
@@ -299,14 +364,6 @@ func (s *CommandService) cleanupExpiredTasks() {
 func (s *CommandService) newProcessID() string {
 	id := atomic.AddUint64(&s.nextTaskID, 1)
 	return fmt.Sprintf("cmd-%d-%d", s.now().UnixNano(), id)
-}
-
-func taskSubscriberList(subscribers map[chan commandTaskEvent]struct{}) []chan commandTaskEvent {
-	result := make([]chan commandTaskEvent, 0, len(subscribers))
-	for ch := range subscribers {
-		result = append(result, ch)
-	}
-	return result
 }
 
 func (e commandTaskEvent) ID() string {
@@ -360,8 +417,8 @@ func runCommandStreaming(ctx context.Context, exe string, args []string, emit fu
 			allOutput.WriteByte('\n')
 		}
 		allOutput.WriteString(line)
-		outMu.Unlock()
 		emit(line)
+		outMu.Unlock()
 	}
 
 	var wg sync.WaitGroup
@@ -382,8 +439,8 @@ func runCommandStreaming(ctx context.Context, exe string, args []string, emit fu
 	go readPipe(stdout)
 	go readPipe(stderr)
 
-	waitErr := cmd.Wait()
 	wg.Wait()
+	waitErr := cmd.Wait()
 
 	outMu.Lock()
 	output := strings.TrimSpace(allOutput.String())

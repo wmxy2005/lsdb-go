@@ -105,7 +105,7 @@ func TestMatchSettingsScanImportAndMaintenance(t *testing.T) {
 		t.Fatal("root settings should deduplicate paths")
 	}
 	for _, stmt := range []string{
-		`INSERT INTO items(id,name,category,title) VALUES (3,'032026_01','10musume','First'),(4,'10musume-032026-01','tag','Second'),(5,'071926-001','caribbeancom','Other')`,
+		`INSERT INTO items(id,name,category,title) VALUES (3,'032026_01','10musume','First'),(4,'10musume-032026_01','tag','Second'),(5,'071926-001','caribbeancom','Other')`,
 		`UPDATE items SET subcategory='nested',thumbnail='cover.jpg',tag=' first ; second ; first ;; third ',tag2='excluded',tag3='also excluded' WHERE id=3`,
 		`UPDATE items SET tag=' ; ; ' WHERE id=4`,
 		`UPDATE items SET tag='single' WHERE id=5`,

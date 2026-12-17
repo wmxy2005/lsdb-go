@@ -9,6 +9,7 @@
     "test:item-match": "node --test scripts/item-match.test.mjs",
     "test:item-family-cache": "node --test scripts/item-family-cache.test.mjs",
     "test:system-player": "node --test scripts/system-player.test.mjs",
+    "test:schedules": "node --test scripts/schedules.test.mjs scripts/schedule-form.test.mjs scripts/schedule-result.test.mjs",
     "test:frontend-priority": "npm run build && node --test scripts/frontend-priority.test.mjs scripts/item-favorite-cache.test.mjs",
     "preview": "vite preview"
   },

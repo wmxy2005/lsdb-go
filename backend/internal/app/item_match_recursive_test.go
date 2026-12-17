@@ -22,7 +22,7 @@ func TestMatchSettingsRecursiveScanAndImport(t *testing.T) {
 	if err := seedData(srv.DB); err != nil {
 		t.Fatal(err)
 	}
-	if err := srv.DB.Exec(`INSERT INTO items(id,name,title) VALUES (3,'032026_01','Automatic'),(4,'071926-001','Manual')`).Error; err != nil {
+	if err := srv.DB.Exec(`INSERT INTO items(id,name,category,title) VALUES (3,'032026_01','10musume','Automatic'),(4,'071926-001','caribbeancom','Manual')`).Error; err != nil {
 		t.Fatal(err)
 	}
 	root := filepath.Join(tmp, "root")

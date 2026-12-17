@@ -83,7 +83,9 @@ export type CmdSchedule = {
   name: string;
   description: string;
   enabled: boolean;
-  kind: 'once' | 'cron';
+  notifyEnabled: boolean;
+  kind: 'once' | 'cron' | 'startup';
+  intervalHours: number;
   runAt: string;
   cronExpr: string;
   path: string;
@@ -95,6 +97,9 @@ export type CmdSchedule = {
   lastRunAt: string;
   lastStatus: string;
   lastMessage: string;
+  lastStartedAt: string;
+  running: boolean;
+  processId: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -103,7 +108,9 @@ export type CmdScheduleInput = {
   name: string;
   description?: string;
   enabled?: boolean;
-  kind: 'once' | 'cron';
+  notifyEnabled?: boolean;
+  kind: 'once' | 'cron' | 'startup';
+  intervalHours?: number;
   runAt?: string;
   cronExpr?: string;
   path?: string;
@@ -143,6 +150,24 @@ export type CmdScheduleRunStartResult = {
   processId: string;
   name: string;
 };
+
+export type CmdScheduleResult = {
+  processId: string;
+  name: string;
+  status: 'running' | 'ok' | 'error';
+  startedAt: string;
+  finishedAt: string;
+  output: string;
+  message: string;
+};
+
+export async function getCmdScheduleResult(id: number, completedOnly = false) {
+  return apiRequest<ApiResult<CmdScheduleResult | null>>(
+    `${CONFIG.apiUrl}${CONFIG.cmdUrl}schedules/${id}/result`, {
+      method: 'GET', params: completedOnly ? { completed: true } : undefined,
+    },
+  );
+}
 
 export async function runCmdScheduleNow(id: number) {
   return apiRequest<ApiResult<CmdScheduleRunStartResult>>(

@@ -28,16 +28,25 @@ func TestItemMatcherReleaseCodesAndCategoryRanking(t *testing.T) {
 		folder string
 		want   []int64
 	}{
-		{"032026_01-10MU", []int64{1, 2, 4}},
+		{"032026_01-10MU", []int64{1}},
+		{"032026_01", []int64{1, 4}},
+		{"032026-01-10MU", []int64{2}},
+		{"032026-01", []int64{2, 3}},
 		{"071926-001-CARIB", []int64{6}},
+		{"071926_001-CARIB", []int64{}},
 		{"092226_001-1PON", []int64{7}},
 		{"100326_100-PACO", []int64{8}},
-		{"abp_123 Movie", []int64{9}},
+		{"abp-123", []int64{9}},
+		{"abp-123 s1", []int64{9}},
+		{"abp-123 Movie", []int64{}},
+		{"abp_123 Movie", []int64{}},
+		{"abp_123", []int64{}},
 		{"abp-1234", []int64{}},
 		{"FC2-PPV-1234567", []int64{10}},
-		{"HEYZO-HD-1044 Sample", []int64{11}},
-		{"Sky-Blue extra", []int64{12}},
-		{"my_film", []int64{13}},
+		{"HEYZO-HD-1044", []int64{11}},
+		{"HEYZO-HD-1044 Sample", []int64{}},
+		{"Sky-Blue extra", []int64{}},
+		{"my_film", []int64{}},
 		{"unknown-folder", []int64{}},
 	} {
 		got := []int64{}
@@ -49,8 +58,8 @@ func TestItemMatcherReleaseCodesAndCategoryRanking(t *testing.T) {
 		}
 	}
 	candidates := m.Candidates("032026_01-10MU")
-	if !candidates[0].CategoryMatched || candidates[1].CategoryMatched {
-		t.Fatal("category must improve ranking without excluding generic categories")
+	if len(candidates) != 1 || !candidates[0].CategoryMatched {
+		t.Fatal("extra studio token must match item category or name")
 	}
 	if categoryNamespace("10musume-avi") != "10musume" {
 		t.Fatal("AVI studio suffix was not normalized")

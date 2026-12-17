@@ -82,10 +82,13 @@ func mapError(err error) (status, code int, msg string) {
 		errors.Is(err, service.ErrMissingRunAt),
 		errors.Is(err, service.ErrInvalidRunAt),
 		errors.Is(err, service.ErrMissingCronExpr),
-		errors.Is(err, service.ErrInvalidCronExpr):
+		errors.Is(err, service.ErrInvalidCronExpr),
+		errors.Is(err, service.ErrInvalidScheduleInterval):
 		return http.StatusBadRequest, 400, err.Error()
 	case errors.Is(err, service.ErrScheduleNotFound):
 		return http.StatusNotFound, 404, err.Error()
+	case errors.Is(err, service.ErrScheduleRunning):
+		return http.StatusConflict, 409, err.Error()
 	case errors.Is(err, gorm.ErrDuplicatedKey), isDuplicateConstraint(err):
 		return http.StatusConflict, 409, "conflict"
 	case errors.Is(err, service.ErrTransferPeerNotFound),

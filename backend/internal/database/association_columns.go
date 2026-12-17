@@ -8,6 +8,9 @@ import (
 
 func migrateAssociationSchema(db *gorm.DB) error {
 	return db.Transaction(func(tx *gorm.DB) error {
+		if err := migrateScheduleResults(tx); err != nil {
+			return err
+		}
 		if err := normalizeAssociationColumns(tx); err != nil {
 			return err
 		}

@@ -148,7 +148,10 @@ func TestScheduleExecuteWritesLastStatus(t *testing.T) {
 
 	repo := newScheduleTestRepo(db)
 	runner := &fakeCommandRunner{output: "ok"}
-	cmd := NewCommandServiceWithRunner(fileRoot, scriptDir, "windows", runner)
+	cmd := NewCommandServiceWithDependencies(fileRoot, scriptDir, "windows", runner,
+		fakeCommandStreamRunner{run: func(context.Context, string, []string, func(string)) (string, error) {
+			return "ok", nil
+		}}, time.Now, time.Minute, 16)
 	svc := NewScheduleService(repo, cmd)
 	svc.now = func() time.Time { return time.Date(2026, 7, 28, 12, 0, 0, 0, time.UTC) }
 
@@ -162,6 +165,7 @@ func TestScheduleExecuteWritesLastStatus(t *testing.T) {
 	}
 
 	svc.execute(row.ID, false)
+	waitScheduleFinished(t, svc, row.ID)
 	got, err := repo.Get(row.ID)
 	if err != nil || got == nil {
 		t.Fatalf("get: %v %#v", err, got)
@@ -174,6 +178,7 @@ func TestScheduleExecuteWritesLastStatus(t *testing.T) {
 	}
 
 	svc.execute(row.ID, true)
+	waitScheduleFinished(t, svc, row.ID)
 	got, _ = repo.Get(row.ID)
 	if !got.OnceDone {
 		t.Fatal("expected once_done")

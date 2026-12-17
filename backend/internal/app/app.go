@@ -2,6 +2,7 @@ package app
 
 import (
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -21,9 +22,10 @@ import (
 )
 
 type Server struct {
-	DB     *gorm.DB
-	Router *gin.Engine
-	cfg    config.Config
+	DB        *gorm.DB
+	Router    *gin.Engine
+	cfg       config.Config
+	schedules *service.ScheduleService
 }
 
 func New() (*Server, error) {
@@ -143,6 +145,7 @@ func New() (*Server, error) {
 		r.PUT("/api/cmd/schedules/:id", scheduleHandler.Update)
 		r.DELETE("/api/cmd/schedules/:id", scheduleHandler.Delete)
 		r.POST("/api/cmd/schedules/:id/run", scheduleHandler.RunNow)
+		r.GET("/api/cmd/schedules/:id/result", scheduleHandler.Result)
 		r.POST("/api/cmd/:name/start", commandHandler.Start)
 		r.POST("/api/cmd/:name/cancel", commandHandler.Cancel)
 		r.GET("/api/cmd/:name/stream", commandHandler.Stream)
@@ -185,6 +188,7 @@ func New() (*Server, error) {
 		api.PUT("/cmd/schedules/:id", scheduleHandler.Update)
 		api.DELETE("/cmd/schedules/:id", scheduleHandler.Delete)
 		api.POST("/cmd/schedules/:id/run", scheduleHandler.RunNow)
+		api.GET("/cmd/schedules/:id/result", scheduleHandler.Result)
 		api.POST("/cmd/:name/start", commandHandler.Start)
 		api.POST("/cmd/:name/cancel", commandHandler.Cancel)
 		api.POST("/cmd/:name", commandHandler.Run)
@@ -213,14 +217,37 @@ func New() (*Server, error) {
 	registerFrontend(r, cfg.FrontendDist)
 
 	log.Printf("app initialized in %s", time.Since(start))
-	return &Server{DB: db, Router: r, cfg: cfg}, nil
+	return &Server{DB: db, Router: r, cfg: cfg, schedules: scheduleSvc}, nil
 }
 
 func (s *Server) Run() error {
 	for _, line := range listenAddressDiagnostics(s.cfg.Addr, localIPv4Addrs) {
 		log.Print(line)
 	}
-	return s.Router.Run(s.cfg.Addr)
+	listener, err := net.Listen("tcp", s.cfg.Addr)
+	if err != nil {
+		return err
+	}
+	return s.serve(listener)
+}
+
+func (s *Server) serve(listener net.Listener) error {
+	defer listener.Close()
+	if s.schedules != nil {
+		defer s.schedules.Stop()
+	}
+	server := &http.Server{Handler: s.Router}
+	defer server.Close()
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- server.Serve(listener) }()
+	if s.schedules != nil {
+		if err := s.schedules.RunStartupTasks(); err != nil {
+			server.Close()
+			<-serveErr
+			return err
+		}
+	}
+	return <-serveErr
 }
 
 func registerFrontend(r *gin.Engine, dist string) {

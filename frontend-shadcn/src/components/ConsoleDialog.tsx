@@ -10,13 +10,13 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
+import { listenToTaskStream, type TaskStreamPayload } from '@/lib/task-stream';
 import { CheckCircle2, LoaderCircle, Maximize2, Minimize2, ServerCrash, Square, TerminalSquare, X } from 'lucide-react';
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 type LogLine = { time: string; text: string; type?: 'success' | 'error' };
-type SyncStreamPayload = { time?: string; text?: string; message?: string };
 type ConsoleStatus = 'idle' | 'running' | 'success' | 'error';
 
 export type ConsoleParams = {
@@ -31,6 +31,7 @@ export type CommandTaskRef = ConsoleParams & {
   name: string;
   processId: string;
   label?: string;
+  scheduleId?: number;
   syncTarget?: SyncItemParams;
 };
 
@@ -38,6 +39,7 @@ export type ConsoleHistory = ConsoleParams & {
   name: string;
   status: 'ok' | 'error';
   message: string;
+  output?: string;
   lastRunAt?: string;
   syncTarget?: SyncItemParams;
 };
@@ -122,6 +124,7 @@ function attachTaskStream(
     doneText,
     failedText,
     abortedText,
+    onFinished,
   }: {
     active: () => boolean;
     setLines: Dispatch<SetStateAction<LogLine[]>>;
@@ -133,30 +136,19 @@ function attachTaskStream(
     doneText: string;
     failedText: string;
     abortedText: string;
+    onFinished?: () => void;
   },
 ) {
-  let terminal = false;
-  const es = new EventSource(getCommandTaskStreamUrl(commandName, processId), {
-    withCredentials: true,
-  });
-
   const finish = (status: ConsoleStatus) => {
-    terminal = true;
     setRunning(false);
     setAborting(false);
     setActiveTask(null);
     setStatus(status);
-    es.close();
+    onFinished?.();
   };
 
-  const handleEvent = (eventType: 'log' | 'done' | 'error') => (event: MessageEvent) => {
-    let payload: SyncStreamPayload | null = null;
-    try {
-      payload = JSON.parse(event.data) as SyncStreamPayload;
-    } catch {
-      return;
-    }
-    if (!active() || !payload) return;
+  const handleEvent = (eventType: 'log' | 'done' | 'error', payload: TaskStreamPayload) => {
+    if (!active()) return;
 
     const time = payload.time || new Date().toLocaleTimeString();
 
@@ -186,19 +178,11 @@ function attachTaskStream(
     }
   };
 
-  es.addEventListener('log', handleEvent('log'));
-  es.addEventListener('done', handleEvent('done'));
-  es.addEventListener('error', handleEvent('error'));
-  es.onerror = () => {
-    if (!active() || terminal) return;
-    const finishTime = new Date().toLocaleTimeString();
-    setLines((prev) => appendOutputLines(prev, finishTime, failedText, 'error'));
+  return listenToTaskStream(getCommandTaskStreamUrl(commandName, processId), handleEvent, () => {
+    if (!active()) return;
+    setLines((prev) => appendOutputLines(prev, new Date().toLocaleTimeString(), failedText, 'error'));
     finish('error');
-  };
-
-  return () => {
-    es.close();
-  };
+  });
 }
 
 function resolveTarget(
@@ -229,12 +213,14 @@ export function ConsoleDialog({
   syncTarget,
   commandTask,
   history,
+  onFinished,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   syncTarget?: SyncItemParams;
   commandTask?: CommandTaskRef;
   history?: ConsoleHistory;
+  onFinished?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const [lines, setLines] = useState<LogLine[]>([]);
@@ -244,6 +230,8 @@ export function ConsoleDialog({
   const [activeTask, setActiveTask] = useState<CommandTaskRef | null>(null);
   const [aborting, setAborting] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const onFinishedRef = useRef(onFinished);
+  onFinishedRef.current = onFinished;
 
   const displayTarget = resolveTarget(syncTarget, commandTask, history);
   const displayCommandName = history?.name || commandTask?.name || (syncTarget ? 'sync' : '');
@@ -270,9 +258,14 @@ export function ConsoleDialog({
       next = appendOutputLines(
         next,
         new Date().toLocaleTimeString(),
-        history.message,
-        history.status === 'error' ? 'error' : undefined,
+        history.output ?? history.message,
+        history.output === undefined && history.status === 'error' ? 'error' : undefined,
       );
+      if (history.output !== undefined && history.message && !history.output.includes(history.message)) {
+        next = appendOutputLines(next, new Date().toLocaleTimeString(),
+          history.message === 'cancelled' ? t('sync.aborted') : history.message,
+          history.status === 'error' ? 'error' : undefined);
+      }
       if (history.status === 'ok') {
         next = appendOutputLines(next, new Date().toLocaleTimeString(), t('sync.success', 'Completed'), 'success');
       } else if (!history.message.trim()) {
@@ -305,6 +298,7 @@ export function ConsoleDialog({
       doneText: t('sync.success', 'Completed'),
       failedText: t('sync.failed', 'Failed'),
       abortedText: t('sync.aborted', 'Aborted'),
+      onFinished: () => onFinishedRef.current?.(),
     };
 
     if (commandTask?.processId && commandTask.name) {

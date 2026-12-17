@@ -215,8 +215,20 @@ export default function ItemDetailPage() {
     else toast.error(t("toast.operationFailed"));
   };
 
-  const imgList1 = item.imgList1 ?? [];
+  let imgList1 = item.imgList1 ?? [];
   const imgList2 = item.imgList2 ?? [];
+  const thumbnail = item.thumbnail?.trim();
+  if (!item.imgList?.length && !imgList1.length && !imgList2.length && thumbnail) {
+    // Keep the thumbnail fallback local to the detail page's display data.
+    imgList1 = [
+      {
+        imgIndex: 0,
+        value: thumbnail,
+        width: (item.thumbnailW ?? 0) > 0 ? item.thumbnailW : undefined,
+        height: (item.thumbnailH ?? 0) > 0 ? item.thumbnailH : undefined,
+      },
+    ];
+  }
 
   const imageUrl = (img: { value?: string; name?: string }) =>
     resolveUrl(

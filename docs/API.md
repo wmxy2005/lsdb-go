@@ -154,6 +154,7 @@ erDiagram
 | GET | `/api/cmd/:name/stream` | ✅ | 系统命令 SSE |
 | GET/POST/PUT/DELETE | `/api/cmd/schedules` | ✅ | 定时命令 CRUD |
 | POST | `/api/cmd/schedules/:id/run` | ✅ | 立即异步执行定时任务（返回 processId） |
+| GET | `/api/cmd/schedules/:id/result` | ✅ | 获取计划任务最新一次的完整执行结果 |
 | GET | `/api/pc` | ✅ | CPU/网络监控缓存（兼容轮询） |
 | GET | `/api/pc/stream` | ✅ | CPU/网络监控 SSE 流 |
 | GET | `/api/speedtest/ping` | ✅ | 测速 Ping |
@@ -538,34 +539,63 @@ ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated
 - `/api/cmd/sync/start` 与 `/api/cmd/sync/stream` 仍可用（`:name=sync`）。
 
 #### GET /api/cmd/schedules（需鉴权）
-- 列出全部定时任务。
+- 列出全部定时任务，包含 `running`、`processId`、`lastStartedAt` 和最近执行摘要。
+- `intervalHours` 为最小自动执行间隔，整数 0–24 小时；0 表示不限制。
+- `notifyEnabled` 表示是否在 Windows 后端所在电脑显示任务开始和结束的系统通知。
+- `running` / `processId` 表示当前执行，`processId` 仅在运行中非空。`lastStatus` 为最近已完成结果的 `ok` / `error`，尚无已完成结果时为空；`lastStartedAt` 和 `lastRunAt` 分别为该结果的开始、结束时间。
+- 列表不包含完整输出；新执行期间保留上一份完成结果，运行期间可通过当前执行 ID 继续订阅输出，结束后才覆盖保存结果。
 
 #### POST /api/cmd/schedules（需鉴权）
 - 创建定时任务。JSON 体：
   - `name`：命令名
   - `description`：可选说明/备注
   - `enabled`：可选，默认 `true`
-  - `kind`：`once` | `cron`
+  - `notifyEnabled`：可选布尔值，默认 `false`。勾选后，实际启动的手动、一次性、周期和启动执行均发送开始、结束提醒；重复请求和被跳过的触发不提醒。
+  - `intervalHours`：可选，整数 0–24，默认 0；限制一次性、周期和启动任务的自动执行，手动执行不受限制。
+  - `kind`：`once` | `cron` | `startup`；页面中 `startup` 对应“按周期 → 启动时”
   - `runAt`：一次性 RFC3339 时间（`kind=once`）
   - `cronExpr`：标准 5 段 cron（`kind=cron`，如 `0 3 * * *`）
+  - `kind=startup` 不要求固定时间，后端将 `runAt` / `cronExpr` 清空。创建、编辑和重新启用任务不会立即自动执行。
   - `path` / `base` / `category` / `item`：按命令可选参数
   - `extraArgs`：可选，额外脚本参数数组 `[{ "name": "Foo", "value": "bar" }, ...]`；`name` 非空时追加为 Windows `-Foo bar` / Unix `--foo bar`（`_`→`-`，小写），`name` 须匹配 `^[A-Za-z][A-Za-z0-9_-]*$`；`name` 为空且 `value` 非空时作为位置参数只追加 `value`；`name` 与 `value` 皆空则忽略；`value` 禁止 `..` 与 `/` `\`
 - 创建时校验脚本存在与参数安全；成功返回任务对象。
 
 #### PUT /api/cmd/schedules/:id（需鉴权）
 - 更新任务；修改 `runAt` 会重置一次性任务的 `onceDone`。
+- 更新时省略 `intervalHours` 保留原值；提交 0 取消间隔限制。运行期间禁止修改间隔，返回 HTTP 409。
+- 省略 `notifyEnabled` 保留原值，传入 `false` 关闭提醒。运行期间禁止修改此配置，返回 HTTP 409；启用开关不会改变当前执行的提醒配置。
+- 运行期间禁止编辑配置，返回 HTTP 409；启用开关允许修改，仅影响后续定时触发，也支持仅提交 `{ "enabled": false }`。
 
 #### DELETE /api/cmd/schedules/:id（需鉴权）
 - 删除任务并取消调度。
+- 运行期间返回 HTTP 409；删除成功后同时移除该任务的最近执行结果缓存。
 
 #### POST /api/cmd/schedules/:id/run（需鉴权）
 - 立即异步执行一次（不将一次性任务标为 `onceDone`）。
+- 按计划任务 ID 限制并发。同一任务运行中重复请求返回当前执行 ID，不会新建执行；不同计划任务可以并行。
 - 成功响应：`{ success: true, data: { processId, name }, errorCode: 0 }`
   - `processId`：异步任务 ID
   - `name`：命令名，用于订阅 SSE：`GET /api/cmd/:name/stream?processId=...&token=...`
-- 任务结束后后端回写该 schedule 的 `lastRunAt` / `lastStatus` / `lastMessage`。
+- 任务结束后后端保存完整输出、完成时间、最终状态及摘要；失败和取消也保留已输出内容。
+- 系统提醒异步发送，结束提醒区分成功、失败和取消，在结果保存尝试完成后发出。通知失败不影响执行、实时输出或结果保存；后端重启不补发旧执行提醒。
+- 系统提醒需后端运行于已登录的 Windows 桌面会话，显示遵循 Windows 通知和勿扰设置。非 Windows 后端保留配置但不发送系统通知。
 
-进程启动时加载 `enabled` 任务：周期任务注册到 cron；一次性未完成且 `runAt` 已过会补跑。
+#### GET /api/cmd/schedules/:id/result（需鉴权）
+- 默认优先获取当前执行，无当前执行时获取最近已完成结果：`{ processId, name, status, startedAt, finishedAt, output, message }`。
+- 查询参数 `completed=true` 仅获取已保存的完成结果，供列表“上次执行时间”入口使用；没有已完成结果时返回 `data: null`，即使任务正在执行也是如此。默认或 `completed=false` 供执行按钮和运行状态入口查看实时输出。
+- `status` 为 `running` / `ok` / `error`；`output` 是完整 stdout/stderr 输出，`message` 是终止摘要，取消时为 `cancelled`。
+- 未执行过返回 `{ success: true, data: null, errorCode: 0 }`；任务不存在返回 HTTP 404。
+- 每个任务只保存最近一份已结束结果，成功、失败和取消均在执行结束后保存；当前运行信息单独管理。已完成结果不受命令流缓存过期影响，后端重启后仍可读取。
+- 后端启动仅清除遗留运行标记，保留已完成结果和最近执行开始时间，不保存新的中断结果，不恢复旧进程或实时日志。
+- 运行中使用返回的 `name` 和 `processId` 连接现有命令 SSE。计划任务保留完整事件，并支持 `Last-Event-ID` 续读；关闭执行窗口只断开订阅，不取消任务。
+
+进程启动时加载 `enabled` 任务：周期任务注册到 cron；一次性未触发且 `runAt` 已过会补跑。后端完成初始化并成功开始监听后，已启用的 `startup` 任务异步执行一次；每次后端启动都会重新触发，重复调用启动触发入口不会重复执行，监听失败不触发。启动前再次检查任务类型和启用状态，单个任务失败不影响其他任务及 HTTP 服务，本次启动不自动重试。
+
+定时、启动和手动执行共用执行流程及最近结果存储：同一任务 ID 不并发执行，周期重叠触发跳过；一次性到点已有执行则跳过并标记 `onceDone`，不排队、不补跑。启动任务仍支持手动执行。
+
+配置执行间隔后，自动触发时从独立保存的最近执行开始时间计算间隔，不足间隔则跳过，达到或超过间隔允许执行。首次执行允许；旧记录回退到已完成结果的 `lastStartedAt` / `lastRunAt`，没有有效时间按首次执行处理。手动执行、失败、取消及重启前已经启动的执行均计入，不受最终结果保存时机影响。
+
+间隔跳过不创建新执行 ID，不覆盖最近结果或更新执行时间，仅记录跳过日志。一次性任务被跳过后标记 `onceDone` 且不补跑；周期和启动任务等待下一次原有触发再判断。修改间隔仅影响后续自动触发。
 
 #### GET /api/pc（需鉴权）
 - 说明：返回整机 CPU 占用率与网络速度缓存，保留为监控调试与兼容接口。
